@@ -1,18 +1,10 @@
-# leafscan — scanner photometric stereo. Windows, Python 3.11+ (tested on 3.14).
+# LUMEN-PS. Python 3.11 or newer, Windows for scanning. run.bat installs these.
 numpy>=2.0
 scipy>=1.11
-opencv-contrib-python>=4.9   # needs optflow (DISOpticalFlow) + aruco
-tifffile>=2024.1
-imageio>=2.34
+opencv-python-headless>=4.9
 pillow>=10.0
-pyyaml>=6.0
-pywin32>=306                 # optional: WIA capture helper only (capture_wia.py)
-
-# LUMEN-PS web UI
+tifffile>=2024.1
 fastapi>=0.110
-uvicorn[standard]>=0.27      # includes websockets + watchfiles
+uvicorn>=0.27
 python-multipart>=0.0.9
-
-pytest>=8.0                  # tests only
-
-# Optional NVIDIA acceleration is installed from requirements-gpu.txt.
+pywin32>=306; sys_platform == "win32"

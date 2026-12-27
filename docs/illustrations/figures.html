@@ -1,0 +1,457 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Figures</title>
+<style>
+@font-face{font-family:Inter;font-weight:400;src:url(../../lumenps/static/fonts/Inter-400.woff2)}
+@font-face{font-family:Inter;font-weight:600;src:url(../../lumenps/static/fonts/Inter-600.woff2)}
+:root{--text:#1b1b1b;--dim:#5e5e5e;--line:#d4d4d4;--fill:#e4e4e4;--part:#8c8c8c;--glass:#5f8f9c;--amber:#f5a33b;--amber-line:#c97a14;--ring:#fff;--leaf:#8a9a4a;--body:#ededed;--edge:#a3a3a3;--pad:#fff;--bed:#eef3f4;--tile:#f0f0f0;--ok:#1a7540;--bad:#b3261e;--shade:#3b3b3b;--lid:#fafafa;--arrow:#e08a1e}
+[data-theme=dark]{--text:#ededed;--dim:#a6a6a6;--line:#3a3a3a;--fill:#2b2b2b;--part:#8c8c8c;--glass:#7fb3c1;--amber-line:#f5a33b;--ring:#0d1117;--leaf:#a3b45c;--body:#262b32;--edge:#6b7178;--pad:#3a4048;--bed:#1a2126;--tile:#1f252c;--ok:#69cf90;--bad:#ff8f85;--shade:#000;--lid:#5b656f;--arrow:#f5a33b}
+*{box-sizing:border-box;margin:0}
+body{width:840px;font:400 15px/1.4 Inter;color:var(--text);background:transparent;-webkit-font-smoothing:antialiased}
+.fig{display:none;position:relative;width:840px}
+b{font-weight:600}.dim{color:var(--dim)}
+img{display:block;object-fit:cover}
+svg{display:block;overflow:visible}svg text{font:400 15px Inter;fill:var(--text)}svg .dim{fill:var(--dim)}svg .b{font-weight:600}
+.row{display:flex}
+</style>
+<body>
+<section class="fig" id="place"></section>
+<section class="fig" id="turn"></section>
+<section class="fig" id="build"></section>
+<section class="fig" id="light"></section>
+<section class="fig" id="turns"></section>
+<section class="fig" id="wave"></section>
+<section class="fig" id="align"></section>
+<section class="fig" id="normal"></section>
+<section class="fig" id="scanner"></section>
+<section class="fig" id="shading"></section>
+<section class="fig" id="aligning"></section>
+<section class="fig" id="repair"></section>
+<section class="fig" id="pixels"></section>
+<section class="fig" id="several"></section>
+<section class="fig" id="difference"></section>
+<section class="fig" id="coverage"></section>
+<section class="fig" id="compare"></section>
+<section class="fig" id="known"></section>
+<section class="fig" id="stages"></section>
+<section class="fig" id="scan"></section>
+<section class="fig" id="mistakes"></section>
+<section class="fig" id="shadow"></section>
+<section class="fig" id="lamp"></section>
+<section class="fig" id="eight"></section>
+<section class="fig" id="outvoted"></section>
+<section class="fig" id="colours"></section>
+<section class="fig" id="raise"></section>
+<section class="fig" id="check"></section>
+<section class="fig" id="rough"></section>
+<script src="data.js"></script>
+<script>
+const q = new URLSearchParams(location.search), W = q.get('work');
+document.documentElement.dataset.theme = q.get('theme');
+document.getElementById(q.get('fig')).style.display = 'block';
+const $ = id => document.getElementById(id), rad = d => d * Math.PI / 180;
+const diamond = (x, y, s = 11) => `<path d="M${x} ${y - s}L${x + s} ${y}L${x} ${y + s}L${x - s} ${y}Z" fill="var(--amber)" stroke="var(--amber-line)"/>`;
+const enc = v => Math.round(255 * (v <= .0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - .055));
+
+/* ---- one slope, two scans: lamp at 45 degrees, sensor straight below ---- */
+{
+  const slope = 24, colour = [.40, .46, .13];
+  const panel = (x0, facing, title, note) => {
+    const Y = 116, G = 158, H = 262, cx = 190, dir = facing ? -1 : 1;          // glass top at G
+    // A ridge that touches the glass; the measured point is on the flank to the left or right of it.
+    const px = cx, run = 74, peak = px - dir * run, py = G - run * Math.tan(rad(slope));
+    const far = px + dir * 86, fy = G - (run + 86) * Math.tan(rad(slope));
+    const back = peak - dir * 108, by = G - 108 * Math.tan(rad(34));
+    const L = [px - (H - py), H];                                              // 45 degrees, to the left
+    const shade = Math.cos(rad(45 + (facing ? -slope : slope)));
+    const c = colour.map(v => enc(v * shade));
+    const flat = colour.map(v => enc(v * Math.cos(rad(45))));
+    return `<g transform="translate(${x0} 0)">
+      <text class="b" x="0" y="16">${title}</text>
+      <path d="M${far} ${fy - 34}L${far} ${fy}L${peak} ${G}L${back} ${by}L${back} ${by - 34}Z" fill="var(--leaf)" fill-opacity=".28"/>
+      <path d="M${far} ${fy}L${peak} ${G}L${back} ${by}" fill="none" stroke="var(--leaf)" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+      <rect x="0" y="${G + 2}" width="380" height="12" rx="3" fill="var(--glass)" fill-opacity=".3" stroke="var(--glass)"/>
+      <path d="M${L[0]} ${L[1]}L${px} ${py}" stroke="var(--amber)" stroke-width="3" fill="none"/>
+      <path d="M${px} ${py}V${H - 12}" stroke="var(--text)" stroke-width="2" stroke-dasharray="2 6" stroke-linecap="round"/>
+      <circle cx="${px}" cy="${py}" r="5.500" fill="var(--text)" stroke="var(--ring)" stroke-width="2"/>
+      <rect x="${L[0] - 30}" y="${H + 16}" width="${px - L[0] + 62}" height="10" rx="5" fill="var(--fill)"/>
+      ${diamond(L[0], L[1])}
+      <rect x="${px - 17}" y="${H - 9}" width="34" height="18" rx="4" fill="var(--part)"/>
+      <text class="dim" x="${L[0]}" y="${H + 48}" text-anchor="middle">Lamp</text>
+      <text class="dim" x="${px}" y="${H + 48}" text-anchor="middle">Sensor</text>
+      <text class="dim" x="376" y="${G + 34}" text-anchor="end">Glass</text>
+      <g transform="translate(262 214)">
+        <rect width="54" height="54" rx="8" fill="rgb(${c})"/><rect x="60" width="54" height="54" rx="8" fill="rgb(${flat})"/>
+        <text class="dim" x="27" y="74" text-anchor="middle" style="font-size:13px">Seen</text><text class="dim" x="87" y="74" text-anchor="middle" style="font-size:13px">If flat</text>
+      </g>
+      <text x="0" y="344">${note}</text></g>`;
+  };
+  $('light').innerHTML = `<svg width="840" height="356" viewBox="0 0 840 356">${
+    panel(8, true, 'The slope faces the lamp', 'It looks <tspan class="b">brighter</tspan> than its real colour.')}${
+    panel(450, false, 'Subject turned half way round', 'The same slope now looks <tspan class="b">darker</tspan>.')}</svg>`;
+}
+
+
+/* ---- the leaf: every strip between two veins is a small ridge with two sides ---- */
+const VEIN = 50, TILT = 30;                                                    // vein angle from the midrib, slope of each side
+let uid = 0;
+function leaf({ x = 0, y = 0, size = 100, turn = 0, look = 'colour', lamp = null, opacity = 1 }) {
+  // Drawn 100 wide, tip on the left. y points down here; light and slope angles use y up.
+  const id = 'l' + uid++, half = t => 46 * t ** .78 * Math.max(0, 1 - t) ** .46, teeth = 15;
+  const edge = s => { let d = ''; for (let i = 1; i <= teeth; i++) { const a = i / teeth, b = a - .3 / teeth;
+    d += `L${(-46 + 80 * b).toFixed(2)} ${(s * half(b) * 1.0).toFixed(2)}L${(-46 + 80 * (a - .42 / teeth)).toFixed(2)} ${(s * (i === teeth ? 2.5 : half(a) + 1.3)).toFixed(2)}`; } return d; };
+  const up = edge(-1), down = edge(1), pairs = s => s.slice(1).split('L');
+  const outline = 'M-49 0L' + pairs(up).join('L') + 'L34 0L' + pairs(down).reverse().join('L') + 'Z';
+  const nVeins = 6, step = 80 / nVeins, c = Math.cos(rad(VEIN)), sn = Math.sin(rad(VEIN));
+  const shade = az => { const l = lamp === null ? null : lamp + turn; return l === null ? 1 : (Math.cos(rad(TILT)) + Math.sin(rad(TILT)) * Math.cos(rad(az - l))) / Math.cos(rad(TILT)); };
+  const green = [.235, .36, .075], paint = az => {
+    if (look === 'normal') { const s = Math.sin(rad(TILT)), n = [s * Math.cos(rad(az - turn)), s * Math.sin(rad(az - turn)), Math.cos(rad(TILT))]; return `rgb(${n.map(v => Math.round(255 * (v / 2 + .5)))})`; }
+    return `rgb(${green.map(v => enc(Math.min(1, v * shade(az))))})`; };
+  let facets = '', veins = '';
+  for (const s of [-1, 1]) for (let i = -1; i < nVeins + 6; i++) for (const k of [0, 1]) {
+    const X = -46 + step * (i + k / 2), w = step / 2, T = 34;
+    const az = s < 0 ? (k ? 90 - VEIN : 270 - VEIN) : (k ? VEIN - 90 : VEIN + 90);   // which way this side leans
+    const fill = look === 'height' ? `url(#${id}h${k})` : paint(az);
+    facets += `<path d="M${X} 0L${X + w} 0L${X + w - T * c / sn} ${s * T}L${X - T * c / sn} ${s * T}Z" fill="${fill}" stroke="${look === 'height' ? 'none' : fill}" stroke-width=".25"/>`;
+    if (!k && i >= 0) veins += `<path d="M${X} 0l${-T * c / sn} ${s * T}"/>`;
+  }
+  const rib = { colour: '#c9b873', normal: '#b9b4ff', height: '#d9d9d9' }[look];
+  const g = (k, a, b) => `<linearGradient id="${id}h${k}" x1="0" x2="1" y1="0" y2="0"><stop offset=".2" stop-color="${a}"/><stop offset=".8" stop-color="${b}"/></linearGradient>`;
+  return `<g transform="translate(${x} ${y}) rotate(${turn}) scale(${size / 100})" opacity="${opacity}">
+    <defs><clipPath id="${id}"><path d="${outline}"/></clipPath>${look === 'height' ? g(0, '#3c3c3c', '#cfcfcf') + g(1, '#cfcfcf', '#3c3c3c') : ''}</defs>
+    <g clip-path="url(#${id})">${facets}<g fill="none" stroke="${rib}" stroke-width=".7" stroke-opacity=".8">${veins}</g></g>
+    <path d="M-46 0H34Q43 0 50 5" fill="none" stroke="${rib}" stroke-width="1.7" stroke-linecap="round"/></g>`;
+}
+const outlineOnly = (x, y, size, turn, extra) => { const m = leaf({}).match(/<clipPath[^>]*><path d="([^"]+)"/)[1];
+  return `<path transform="translate(${x} ${y}) rotate(${turn}) scale(${size / 100})" d="${m}" vector-effect="non-scaling-stroke" ${extra}/>`; };
+
+/* ---- the scanner, seen from above with the lid open ---- */
+const bed = (x, y, w, h, lampY) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6" fill="var(--bed)" stroke="var(--glass)" stroke-opacity=".55"/>
+  <linearGradient id="glow${x}" x1="0" x2="0" y1="1" y2="0"><stop stop-color="#f5a33b" stop-opacity=".5"/><stop offset="1" stop-color="#f5a33b" stop-opacity="0"/></linearGradient>
+  <rect x="${x + 8}" y="${lampY - 58}" width="${w - 16}" height="58" fill="url(#glow${x})"/>
+  <rect x="${x + 8}" y="${lampY}" width="${w - 16}" height="8" rx="4" fill="var(--amber)" stroke="var(--amber-line)"/>`;
+const scanner = inner => `<g stroke-width="1.5" stroke-linejoin="round">
+  <path d="M120 24L44 8Q32 6 32 18V282Q32 294 44 292L120 276Z" fill="var(--body)" stroke="var(--edge)"/><path d="M108 40L56 30Q50 29 50 35V265Q50 271 56 270L108 260Z" fill="var(--pad)" stroke="var(--edge)" stroke-opacity=".5"/>
+  <rect x="112" y="52" width="16" height="36" rx="4" fill="var(--edge)"/><rect x="112" y="212" width="16" height="36" rx="4" fill="var(--edge)"/>
+  <rect x="124" y="14" width="244" height="272" rx="16" fill="var(--body)" stroke="var(--edge)"/>${bed(142, 32, 208, 222, 228)}
+  <circle cx="344" cy="270" r="4" fill="var(--amber)"/></g>${inner}`;
+const svg = (w, h, s) => `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${s}</svg>`;
+$('place').innerHTML = svg(400, 300, scanner(leaf({ x: 248, y: 128, size: 168 })));
+{
+  const cx = 246, cy = 126, R = 84, p = a => [cx + R * Math.cos(rad(a)), cy + R * Math.sin(rad(a))], a = p(16), b = p(60), t = 60 + 90;
+  $('turn').innerHTML = svg(400, 300, scanner(outlineOnly(cx, cy, 158, 0, 'fill="none" stroke="var(--dim)" stroke-width="1.5" stroke-dasharray="4 4"') + leaf({ x: cx, y: cy, size: 158, turn: 90 }) +
+    `<path d="M${a}A${R} ${R} 0 0 1 ${b}" fill="none" stroke="var(--arrow)" stroke-width="5" stroke-linecap="round"/><path transform="translate(${b}) rotate(${t})" d="M-3 -10L12 0L-3 10Z" fill="var(--arrow)" stroke="var(--arrow)" stroke-width="3" stroke-linejoin="round"/>`));
+}
+{
+  const card = (x, r, look, fill) => `<g transform="translate(${x} ${156 + Math.abs(r)}) rotate(${r})"><rect x="-66" y="-112" width="132" height="224" rx="12" fill="${fill}" stroke="var(--edge)" stroke-width="1.500"/>${leaf({ size: 186, turn: 90, look })}</g>`;
+  $('build').innerHTML = svg(400, 300, card(90, -7, 'colour', 'var(--pad)') + card(310, 7, 'height', '#1e1e1e') + card(200, 0, 'normal', '#8080ff'));
+}
+
+/* ---- what you do, and what the leaf sees ---- */
+{
+  const s = 176, gap = 45.300, cells = [0, 1, 2, 3].map(i => {
+    const X = i * (s + gap), cx = X + s / 2, turn = i * 90, az = 270 + turn, R = 70;
+    const lx = cx + R * Math.cos(rad(az)), ly = 388 - R * Math.sin(rad(az)), off = 9;
+    return `<text class="b" x="${cx}" y="16" text-anchor="middle">Scan ${i + 1}</text>${bed(X, 32, s, s + 14, 32 + s - 8)}${leaf({ x: cx, y: 32 + 78, size: 122, turn, lamp: 270 })}
+      <radialGradient id="r${i}" gradientUnits="userSpaceOnUse" cx="${lx}" cy="${ly}" r="120"><stop stop-color="#f5a33b" stop-opacity=".5"/><stop offset="1" stop-color="#f5a33b" stop-opacity="0"/></radialGradient>
+      <rect x="${X}" y="300" width="${s}" height="${s}" rx="12" fill="var(--tile)"/><rect x="${X}" y="300" width="${s}" height="${s}" rx="12" fill="url(#r${i})"/>
+      ${leaf({ x: cx - off * Math.cos(rad(az)), y: 388 + off * Math.sin(rad(az)), size: i % 2 ? 118 : 136, lamp: az })}${diamond(lx, ly, 10)}`; }).join('');
+  $('turns').innerHTML = svg(840, 506, cells + `<text class="dim" x="420" y="250" text-anchor="middle">On the glass: the leaf turns, the lamp always shines from the same side.</text><text class="dim" x="420" y="500" text-anchor="middle">Seen from the leaf: the light goes round it, and different slopes light up.</text>`);
+}
+
+/* ---- one real point under the four lights ---- */
+{
+  const px = 66, pw = 740, py = 16, ph = 180, X = a => px + pw * a / 360, Y = v => py + ph * (1 - v);
+  const f = a => D.fit[0] + D.fit[1] * Math.cos(rad(a)) + D.fit[2] * Math.sin(rad(a));
+  let d = '';
+  for (let a = 0; a <= 360; a += 3) d += (a ? 'L' : 'M') + X(a).toFixed(1) + ' ' + Y(f(a)).toFixed(1);
+  const pts = D.az.map((a, i) => { a = (a % 360 + 360) % 360; return `<circle cx="${X(a)}" cy="${Y(D.point[i])}" r="7" fill="var(--text)" stroke="var(--ring)" stroke-width="2"/>`; }).join('');
+  $('wave').innerHTML = svg(840, 262, `<path d="M${px} ${py + ph}H${px + pw}" stroke="var(--line)"/>
+    <path d="M${px} ${Y(D.fit[0])}H${px + pw}" stroke="var(--dim)" stroke-width="1.500" stroke-dasharray="5 5"/>
+    <text class="dim" x="${X(214)}" y="${Y(D.fit[0]) - 9}">Real colour, without shading</text>
+    <path d="${d}" fill="none" stroke="var(--amber-line)" stroke-width="2.500"/>${pts}<text class="b" x="${X(83)}" y="${Y(D.point[2]) + 30}" text-anchor="middle">Measured in one scan</text>
+    ${[[0, 'Right'], [90, 'Top'], [180, 'Left'], [270, 'Bottom'], [360, 'Right']].map(([a, t]) => `<path d="M${X(a)} ${py + ph}v6" stroke="var(--line)"/><text class="dim" x="${X(a)}" y="${py + ph + 26}" text-anchor="middle">${t}</text>`).join('')}
+    <text class="dim" x="${px + pw / 2}" y="${py + ph + 54}" text-anchor="middle">Where the light comes from</text>
+    <text class="dim" transform="translate(40 ${py + ph / 2}) rotate(-90)" text-anchor="middle">Brightness</text>`);
+}
+
+/* ---- all four scans on top of each other ---- */
+$('align').innerHTML = `<div class="row" style="gap:16px">${[['rough', 'After the rough match'], ['fine', 'After fine alignment']].map(([f, t]) =>
+  `<div style="width:412px"><img src="${W}/${f}.png" width="412" height="270" style="border-radius:8px"><p style="padding:10px 0 2px"><b>${t}</b></p></div>`).join('')}</div>`;
+
+/* ---- lamp and sensor sit side by side ---- */
+{
+  const arrow = (x1, y1, x2, y2, c, w = 3) => { const a = Math.atan2(y2 - y1, x2 - x1), h = 9;
+    return `<path d="M${x1} ${y1}L${x2 - 4 * Math.cos(a)} ${y2 - 4 * Math.sin(a)}" stroke="${c}" stroke-width="${w}" fill="none"/><path transform="translate(${x2} ${y2}) rotate(${a * 180 / Math.PI})" d="M0 0L-${h + 3} -${h * .62}V${h * .62}Z" fill="${c}"/>`; };
+  let wavy = 'M0 0'; for (let i = 1; i <= 60; i++) wavy += `L${i * 2.6} ${(-3.500 - 3.500 * Math.sin(i / 4.2) * Math.cos(i / 11)).toFixed(1)}`;
+  // inside the lens: the point lies where a 45 degree ray from the lamp meets the line of sight of the sensor
+  const cx = 612, cy = 190, R = 182, sx = cx + 66, ly = cy + 98, gy = cy - 34, py = gy - 20, lx = sx - (ly - py);
+  let leafLine = '', leafBack = ''; for (let x = -R; x <= R; x += 4) { const y = py + 9 * Math.sin((x - 66) / 27) - 4 * Math.sin((x - 66) / 61); leafLine += (x === -R ? 'M' : 'L') + (cx + x) + ' ' + y.toFixed(1); }
+  leafBack = leafLine + `L${cx + R} ${py - 64}L${cx - R} ${py - 64}Z`;
+  $('scanner').innerHTML = svg(840, 396, `
+    <g stroke-width="1.500" stroke-linejoin="round">
+      <rect x="10" y="120" width="330" height="30" rx="9" fill="var(--body)" stroke="var(--edge)"/><rect x="34" y="148" width="282" height="9" rx="2" fill="var(--pad)" stroke="var(--edge)"/>
+      <path d="M10 182V262Q10 276 24 276H326Q340 276 340 262V182Z" fill="var(--body)" stroke="var(--edge)"/><rect x="30" y="192" width="290" height="62" rx="5" fill="var(--bed)" stroke="var(--edge)" stroke-opacity=".6"/>
+      <rect x="10" y="176" width="330" height="8" rx="2" fill="var(--glass)" fill-opacity=".35" stroke="var(--glass)"/></g>
+    <path transform="translate(96 175)" d="${wavy}" fill="none" stroke="var(--leaf)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="150" y="218" width="52" height="22" rx="4" fill="var(--fill)" stroke="var(--edge)" stroke-width="1.500"/>${diamond(163, 214, 6)}<rect x="180" y="208" width="14" height="11" rx="2" fill="var(--part)"/>
+    ${arrow(212, 229, 268, 229, 'var(--dim)', 2)}
+    <circle cx="176" cy="208" r="42" fill="none" stroke="var(--dim)" stroke-width="1.500"/><path d="M190 168.400L${cx - 62} ${cy - 171}M190 247.600L${cx - 62} ${cy + 171}" stroke="var(--dim)" stroke-width="1" stroke-opacity=".6"/>
+    <text class="dim" x="12" y="108">Lid</text><text class="dim" x="258" y="108" text-anchor="middle">Subject</text><path d="M246 114L232 168" stroke="var(--dim)" stroke-width="1"/><text class="dim" x="10" y="312">The scanner from the side.</text><text class="dim" x="10" y="334">The bar moves along the glass.</text><text class="dim" x="10" y="356">Not to scale.</text>
+    <clipPath id="lens"><circle cx="${cx}" cy="${cy}" r="${R}"/></clipPath>
+    <circle cx="${cx}" cy="${cy}" r="${R}" fill="var(--bed)"/>
+    <g clip-path="url(#lens)"><path d="${leafBack}" fill="var(--leaf)" fill-opacity=".28"/><path d="${leafLine}" fill="none" stroke="var(--leaf)" stroke-width="5"/>
+      <rect x="${cx - R}" y="${gy}" width="${2 * R}" height="16" fill="var(--glass)" fill-opacity=".32"/><path d="M${cx - R} ${gy}h${2 * R}M${cx - R} ${gy + 16}h${2 * R}" stroke="var(--glass)"/>
+      <rect x="${lx - 40}" y="${ly + 20}" width="${sx - lx + 84}" height="120" rx="8" fill="var(--body)" stroke="var(--edge)" stroke-width="1.500"/></g>
+    ${arrow(lx, ly, sx - 6, py + 6, 'var(--amber)')}${arrow(sx, py + 8, sx, ly - 14, 'var(--text)', 2)}
+    <circle cx="${sx}" cy="${py}" r="5.500" fill="var(--text)" stroke="var(--ring)" stroke-width="2"/>${diamond(lx, ly + 6, 14)}<rect x="${sx - 20}" y="${ly - 10}" width="40" height="28" rx="4" fill="var(--part)"/>
+    <path d="M${lx} ${ly + 32}v10M${sx} ${ly + 32}v10M${lx} ${ly + 37}H${sx}" stroke="var(--amber-line)" stroke-width="2"/>
+    <text class="b" x="${(lx + sx) / 2}" y="${ly + 57}" text-anchor="middle">Small gap</text>
+    <text x="${lx - 8}" y="${ly - 16}" text-anchor="end">Lamp</text><text x="${sx + 28}" y="${ly + 9}">Sensor</text><text class="dim" x="${cx - 164}" y="${gy + 34}">Glass</text>
+    <circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="var(--dim)" stroke-width="2"/>`);
+}
+
+/* ---- why the scans are not matched by brightness ---- */
+const right = (x, y, c = 'var(--dim)') => `<path d="M${x} ${y}h16M${x + 10} ${y - 6}l6 6-6 6" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`;
+const badge = (x, y, ok) => `<circle cx="${x}" cy="${y}" r="11" fill="${ok ? 'var(--ok)' : 'var(--bad)'}"/><path transform="translate(${x} ${y})" d="${ok ? 'M-5 .5l3.500 3.500 6.500-7.500' : 'M-4 -4l8 8M4 -4l-8 8'}" fill="none" stroke="var(--tile)" stroke-width="2.300" stroke-linecap="round" stroke-linejoin="round"/>`;
+{
+  const sine = (x, y, w, h, dots) => { let d = ''; const f = a => y - h * Math.sin(rad(a)); for (let a = 0; a <= 360; a += 6) d += (a ? 'L' : 'M') + (x + w * a / 360) + ' ' + f(a).toFixed(1);
+    return `<path d="${d}" fill="none" stroke="var(--amber-line)" stroke-width="2.500"/>` + dots.map(a => `<circle cx="${x + w * a / 360}" cy="${f(a)}" r="5" fill="var(--text)" stroke="var(--tile)" stroke-width="2"/>`).join(''); };
+  const panel = (x, ok, title, body, l1, l2) => `<g transform="translate(${x} 0)"><rect width="412" height="292" rx="12" fill="var(--tile)"/>${badge(27, 29, ok)}<text class="b" x="48" y="34">${title}</text>${body}<text x="20" y="250">${l1}</text><text x="20" y="272">${l2}</text></g>`;
+  $('shading').innerHTML = svg(840, 292,
+    `<defs><filter id="melt" x="-20%" y="-30%" width="140%" height="160%"><feTurbulence type="fractalNoise" baseFrequency=".022" numOctaves="1" seed="4"/><feDisplacementMap in="SourceGraphic" scale="46" xChannelSelector="R" yChannelSelector="G"/></filter></defs>` +
+    panel(0, false, 'Matching the brightness',
+      leaf({ x: 78, y: 104, size: 106, lamp: 180 }) + diamond(16, 104, 7) + leaf({ x: 78, y: 180, size: 106, lamp: 90 }) + diamond(78, 146, 7) + right(150, 142) +
+      `<g filter="url(#melt)">${leaf({ x: 288, y: 142, size: 178, lamp: 180 })}</g>`,
+      'Light falls differently in every scan, so the leaf is', 'bent until the shading agrees. The relief is lost.') +
+    panel(428, true, 'What LUMEN-PS does',
+      [0, 1, 2, 3].map(i => leaf({ x: 52 + (i % 2) * 6, y: 88 + i * 36, size: 62, lamp: 270 + 90 * i })).join('') + right(100, 142) + sine(130, 142, 100, 30, [20, 110, 200, 290]) + right(246, 142) +
+      outlineOnly(332, 126, 124, -7, 'fill="none" stroke="var(--arrow)" stroke-width="1.8" stroke-dasharray="5 4"') + leaf({ x: 338, y: 154, size: 124 }) + `<path d="M330 88v22M324 104l6 7 6-7" fill="none" stroke="var(--arrow)" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round"/>`,
+      'Real shading follows the wave and is left alone. Only', 'detail that does not fit it moves the scans.'));
+}
+
+/* ---- the four stages of lining up ---- */
+const tiles = (id, w, h, list) => { $(id).innerHTML = `<div class="row" style="justify-content:space-between">${list.map(([t, n, s], i) => `<div style="width:${w}px;position:relative">
+    <svg width="${w}" height="${h}"><rect width="${w}" height="${h}" rx="12" fill="var(--tile)"/>${s}</svg><p style="padding-top:10px"><b>${t}</b></p><p class="dim" style="font-size:13px">${n}</p>
+    ${i < list.length - 1 ? `<svg style="position:absolute;left:${w + 3}px;top:${h / 2 - 7}px" width="20" height="14" viewBox="0 0 20 14"><path d="M2 7h13M10 2l5 5-5 5" fill="none" stroke="var(--dim)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>` : ''}</div>`).join('')}</div>`; };
+{
+  const m = 95, y0 = 85, tick = Array.from({ length: 40 }, (_, i) => { const a = i * 9, r = i % 10 ? 66 : 62; return `<path d="M${m + r * Math.cos(rad(a))} ${y0 + r * Math.sin(rad(a))}L${m + 71 * Math.cos(rad(a))} ${y0 + 71 * Math.sin(rad(a))}"/>`; }).join('');
+  const bend = (x, y) => [x + 6 * Math.sin(y / 24) + 3 * Math.sin(x / 19), y + 6 * Math.sin(x / 27)];
+  let grid = ''; for (let i = 0; i <= 8; i++) { let a = '', b = ''; for (let k = 0; k <= 24; k++) { a += (k ? 'L' : 'M') + bend(18 + 154 * k / 24, 22 + 126 * i / 8).map(v => v.toFixed(1)); b += (k ? 'L' : 'M') + bend(18 + 154 * i / 8, 22 + 126 * k / 24).map(v => v.toFixed(1)); } grid += a + b; }
+  const cells = (x, y, n, s, f) => { let o = ''; for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) o += `<rect x="${x + c * s + .5}" y="${y + r * s + .5}" width="${s - 1}" height="${s - 1}" rx="1.500" fill="${f(r, c)}"/>`; return o; };
+  const greens = ['#6f8f3a', '#87a94c', '#9dbd63', '#c9b873'];
+  const src = (r, c) => greens[r === c || r === c + 1 ? 3 : (r * 5 + c * 3) % 3];
+  tiles('aligning', 190, 170, [
+    ['Find the turn', 'every angle is tried', `<g stroke="var(--dim)" stroke-width="1.500">${tick}</g>` + outlineOnly(m, y0, 104, 0, 'fill="none" stroke="var(--dim)" stroke-width="1.5" stroke-dasharray="4 4"') + leaf({ x: m, y: y0, size: 104, turn: 86 }) + `<path d="M${m + 71} ${y0}A71 71 0 0 1 ${m + 71 * Math.cos(rad(80))} ${y0 + 71 * Math.sin(rad(80))}" fill="none" stroke="var(--arrow)" stroke-width="4" stroke-linecap="round"/>`],
+    ['Shift into place', 'all four scans together', leaf({ x: m, y: y0, size: 134 }) + outlineOnly(m - 9, y0 - 12, 134, -5, 'fill="none" stroke="var(--arrow)" stroke-width="1.8"') + outlineOnly(m + 9, y0 + 11, 134, 5, 'fill="none" stroke="var(--dim)" stroke-width="1.8"')],
+    ['Follow the bending', 'on a fine, flexible grid', leaf({ x: m, y: y0, size: 134 }) + `<path d="${grid}" fill="none" stroke="var(--text)" stroke-opacity=".42" stroke-width="1"/>`],
+    ['Sample once', 'straight from the original pixels', `<g transform="rotate(11 56 85)">${cells(24, 53, 5, 13, src)}</g>` + right(96, 85, 'var(--arrow)') + cells(119, 55, 5, 12, src)]]);
+}
+
+/* ---- the spare equation: one scan spoiled by glare ---- */
+{
+  const az = [0, 90, 180, 270], base = [.46, .1, .13], F = (f, a) => f[0] + f[1] * Math.cos(rad(a)) + f[2] * Math.sin(rad(a));
+  const seen = az.map(a => F(base, a)); seen[0] += .34;                         // glare can only add light
+  const all = [seen.reduce((s, v) => s + v) / 4, (seen[0] - seen[2]) / 2, (seen[1] - seen[3]) / 2];
+  const w = 254, h = 178, X = a => 28 + 200 * a / 270, Y = v => 208 - 185 * v;
+  const line = (f, c, dash = '') => { let d = ''; for (let a = -12; a <= 270; a += 6) d += (d ? 'L' : 'M') + X(a).toFixed(1) + ' ' + Y(F(f, a)).toFixed(1); return `<path d="${d}" fill="none" stroke="${c}" stroke-width="2.500" ${dash}/>`; };
+  const dot = (i, hollow) => hollow ? `<circle cx="${X(az[i])}" cy="${Y(seen[i])}" r="6.500" fill="none" stroke="var(--dim)" stroke-width="2" stroke-dasharray="3 2.500"/>` : `<circle cx="${X(az[i])}" cy="${Y(seen[i])}" r="6.500" fill="var(--text)" stroke="var(--tile)" stroke-width="2"/>`;
+  const miss = az.map((a, i) => `<path d="M${X(a)} ${Y(seen[i])}V${Y(F(all, a))}" stroke="var(--bad)" stroke-width="2.500"/>`).join('');
+  tiles('repair', w, h, [
+    ['One scan does not fit', 'the wave misses all four measurements', miss + line(all, 'var(--amber-line)') + [0, 1, 2, 3].map(i => dot(i)).join('')],
+    ['Find the spoiled one', 'glare brightens, shadow darkens', [1, 2, 3].map(i => dot(i)).join('') + dot(0) + `<circle cx="${X(0)}" cy="${Y(seen[0])}" r="13" fill="none" stroke="var(--arrow)" stroke-width="2.500"/><text class="b" x="${X(0) + 24}" y="${Y(seen[0]) + 5}">Too bright: glare</text>`],
+    ['Solve without it', 'three scans are enough for the wave', line(base, 'var(--amber-line)') + dot(0, true) + [1, 2, 3].map(i => dot(i)).join('')]]);
+}
+
+/* ---- the same, seen as pixels of a normal map ---- */
+{
+  let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647 - .5;
+  const cols = 11, rows = 8, s = 21, w = 254, h = 192, x0 = (w - cols * s) / 2, y0 = (h - rows * s) / 2;
+  const noise = Array.from({ length: rows * cols }, () => [rnd() * .42, rnd() * .42]), bad = { 27: [.95, -.7], 60: [-.9, .85], 72: [.2, 1.3] };
+  const rgb = (p, q) => { const l = Math.hypot(p, q, 1); return `rgb(${[p / l, q / l, 1 / l].map(v => Math.round(255 * (v / 2 + .5)))})`; };
+  const draw = (k, fixed) => { let o = ''; for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { const i = r * cols + c, v = c - (4 + r * .4), side = Math.abs(v) < 1 ? -.75 : v >= 1 && v < 2 ? .75 : .04;
+      let p = side + noise[i][0] * k, q = side * -.35 + noise[i][1] * k; if (bad[i] && !fixed) [p, q] = bad[i];
+      o += `<rect x="${x0 + c * s + .5}" y="${y0 + r * s + .5}" width="${s - 1}" height="${s - 1}" rx="2" fill="${rgb(p, q)}"/>`; }
+    return o + Object.keys(bad).map(i => k === 1 ? `<rect x="${x0 + (i % cols) * s}" y="${y0 + Math.floor(i / cols) * s}" width="${s}" height="${s}" rx="3" fill="none" stroke="${fixed ? '#fff' : '#ffb454'}" stroke-width="2.500"/>` : '').join(''); };
+  tiles('pixels', w, h, [['As measured', 'three pixels spoiled by glare or shadow', draw(1, false)], ['Solved from three scans', 'real measurements, nothing painted in', draw(1, true)], ['Checked as a surface', 'noise goes, the vein stays sharp', draw(.4, true)]]);
+}
+
+// the two halves of a petal lean apart, so their colours on a normal map turn with it
+const half = (turn, s) => `rgb(${[Math.round(128 + s * 62 * Math.sin(rad(turn))), Math.round(128 + s * 62 * Math.cos(rad(turn))), 242]})`;
+const petal = (x, y, size, turn, look) => { const id = 'p' + uid++, flat = look === 'normal', top = flat ? half(turn, 1) : '#d63b45', low = flat ? half(turn, -1) : '#c42f3a';
+  return `<g transform="translate(${x} ${y}) rotate(${turn}) scale(${size / 100})"><clipPath id="${id}"><path d="M-50 0C-48 -34 -8 -34 50 -8Q53 0 50 8C-8 34 -48 34 -50 0Z"/></clipPath><g clip-path="url(#${id})"><path d="M-55 -40H55V0H-55Z" fill="${top}"/><path d="M-55 0H55V40H-55Z" fill="${low}"/>${flat ? '' : '<path d="M10 -40H55V40H10Z" fill="#fff" fill-opacity=".28"/>'}<path d="M-50 0H50M-46 -14Q0 -16 50 -4M-46 14Q0 16 50 4" stroke="${flat ? '#b9b4ff' : '#8e1f2b'}" stroke-width="1.600" stroke-opacity=".7" fill="none"/></g></g>`; };
+
+/* ---- several subjects in one go ---- */
+{
+  const box = (x, y, w, h) => { const k = 9; return `<path d="M${x} ${y + k}V${y}H${x + k}M${x + w - k} ${y}H${x + w}V${y + k}M${x + w} ${y + h - k}V${y + h}H${x + w - k}M${x + k} ${y + h}H${x}V${y + h - k}" fill="none" stroke="var(--arrow)" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round"/>`; };
+  const folder = (y, art, name) => `<g transform="translate(330 ${y})"><path d="M0 7q0 -7 7 -7h22l7 8h53q7 0 7 7v41q0 7 -7 7H7q-7 0 -7 -7Z" fill="var(--tile)" stroke="var(--edge)" stroke-width="1.500"/>${art}<text class="dim" x="108" y="40">${name}</text></g>`;
+  $('several').innerHTML = svg(840, 326, `${bed(0, 0, 268, 288, 270)}
+    ${leaf({ x: 78, y: 62, size: 112, turn: -6 })}${box(14, 24, 130, 76)}${petal(204, 74, 78, 68)}${box(168, 26, 72, 96)}${petal(66, 172, 84, -14)}${box(14, 134, 104, 76)}${leaf({ x: 190, y: 196, size: 96, turn: 8 })}${box(134, 160, 114, 72)}
+    <text class="dim" x="134" y="318" text-anchor="middle">Everything on the glass is found</text>${right(286, 144)}
+    ${folder(1, leaf({ x: 46, y: 36, size: 74, turn: -6 }), 'subject_01')}${folder(75, petal(48, 36, 51, 68), 'subject_02')}${folder(149, petal(48, 36, 55, -14), 'subject_03')}${folder(223, leaf({ x: 46, y: 36, size: 63, turn: 8 }), 'subject_04')}
+    <text class="dim" x="420" y="318" text-anchor="middle">A folder of maps for each</text>${right(532, 144)}
+    <rect x="566" y="1" width="272" height="286" rx="6" fill="#8080ff" stroke="var(--edge)" stroke-width="1.500"/>${petal(606, 62, 101, 68, 'normal')}${leaf({ x: 726, y: 48, size: 146, turn: -6, look: 'normal' })}${leaf({ x: 716, y: 124, size: 125, turn: 8, look: 'normal' })}${petal(632, 182, 109, -14, 'normal')}
+    <text class="dim" x="702" y="318" text-anchor="middle">One shared sheet, all at the same scale</text>`);
+}
+
+/* ---- the whole pipeline, one tile per stage ---- */
+const tick = (x, y, r = 25) => `<g transform="translate(${x} ${y}) scale(${r / 25})"><circle r="25" fill="var(--ok)" stroke="var(--tile)" stroke-width="5"/><path d="M-11 1l8 8 15-17" fill="none" stroke="var(--tile)" stroke-width="4.500" stroke-linecap="round" stroke-linejoin="round"/></g>`;
+const frame = (x, y, w, h) => { const k = 11; return `<path d="M${x} ${y + k}V${y}H${x + k}M${x + w - k} ${y}H${x + w}V${y + k}M${x + w} ${y + h - k}V${y + h}H${x + w - k}M${x + k} ${y + h}H${x}V${y + h - k}" fill="none" stroke="var(--arrow)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`; };
+const thin = (c, extra = '') => `fill="none" stroke="${c}" stroke-width="1.8" ${extra}`;
+const mesh = (x, y, w, h, n, amp) => { const f = (u, v) => `${(x + u + amp * Math.sin(v / 19) + amp * .5 * Math.sin(u / 15)).toFixed(1)} ${(y + v + amp * Math.sin(u / 21)).toFixed(1)}`; let d = '';
+  for (let i = 0; i <= n; i++) for (let k = 0; k <= 20; k++) d += (k ? 'L' : 'M') + f(w * k / 20, h * i / n); for (let i = 0; i <= n; i++) for (let k = 0; k <= 20; k++) d += (k ? 'L' : 'M') + f(w * i / n, h * k / 20);
+  return `<path d="${d}" fill="none" stroke="var(--text)" stroke-opacity=".42" stroke-width="1"/>`; };
+{
+  const w = 148, h = 124, m = 74, y = 62, check = Array.from({ length: 70 }, (_, i) => { const c = i % 10, r = Math.floor(i / 10); return (c + r) % 2 ? `<rect x="${14 + c * 12}" y="${20 + r * 12}" width="12" height="12"/>` : ''; }).join('');
+  const list = [
+    ['Find', 'the subject on the lid', leaf({ x: m, y, size: 98 }) + frame(16, 22, 116, 80)],
+    ['Pair', 'subjects across scans', `<path d="M58 34L92 88M56 90L94 36" stroke="var(--dim)" stroke-width="1.800" stroke-dasharray="4 4"/>` + leaf({ x: 34, y: 34, size: 50 }) + petal(34, 92, 40, 0) + petal(114, 34, 40, 90) + leaf({ x: 114, y: 90, size: 50, turn: 90 })],
+    ['Align', 'turn, position, bending', leaf({ x: m, y, size: 104 }) + mesh(18, 18, 112, 88, 7, 5)],
+    ['Lamp', 'where the light is', leaf({ x: m, y: 48, size: 92, lamp: 270 }) + `<path d="M${m} 84V98" stroke="var(--arrow)" stroke-width="3" stroke-linecap="round"/>` + diamond(m, 106, 9)],
+    ['Colour offset', 'red, green and blue', ['#e5484d', '#3aa655', '#3b7ddd'].map((c, i) => outlineOnly(m - 2, y - 10 + i * 10, 104, 0, `fill="${c}" fill-opacity=".22" stroke="${c}" stroke-width="2"`)).join('')],
+    ['Solve', 'tilt from the shading', leaf({ x: m, y, size: 118, look: 'normal' })],
+    ['Cut out', 'without the shadow', `<g fill="var(--text)" fill-opacity=".09">${check}</g>` + leaf({ x: m, y, size: 104 })],
+    ['Height', 'from the tilt', leaf({ x: m, y, size: 118, look: 'height' })],
+    ['Check', 'that the scans agree', leaf({ x: m, y, size: 108, opacity: .45 }) + tick(m, y)],
+    ['Save', 'the finished maps', [['#8080ff', 'normal', 0], ['#101010', 'height', 1], ['var(--bed)', 'colour', 2]].map(([c, look, i]) => `<rect x="${20 + i * 18}" y="${16 + i * 14}" width="72" height="64" rx="5" fill="${c}" stroke="var(--edge)" stroke-width="1.500"/>${leaf({ x: 55 + i * 18, y: 48 + i * 14, size: 60, look })}`).join('')]];
+  $('stages').innerHTML = `<div style="display:grid;grid-template-columns:repeat(5,${w}px);gap:20px 25px">${list.map(([t, n, s], i) => `<div style="position:relative">
+    <svg width="${w}" height="${h}"><rect width="${w}" height="${h}" rx="12" fill="var(--tile)"/>${s}</svg><p style="padding-top:8px"><b>${t}</b></p><p class="dim" style="font-size:13px">${n}</p>
+    ${i % 5 < 4 ? `<svg style="position:absolute;left:${w + 3}px;top:${h / 2 - 7}px" width="20" height="14" viewBox="0 0 20 14"><path d="M2 7h13M10 2l5 5-5 5" fill="none" stroke="var(--dim)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>` : ''}</div>`).join('')}</div>`;
+}
+
+/* ---- scanning from the app ---- */
+{
+  const w = 254, h = 178, glass = `<rect x="22" y="14" width="210" height="150" rx="6" fill="var(--bed)" stroke="var(--glass)" stroke-opacity=".6"/>`;
+  let blocks = ''; for (let r = 0; r < 6; r++) for (let c = 0; c < 9; c++) { const u = (c - 4) / 4.4, v = (r - 2.5) / 2.6; if (u * u + v * v < .95) blocks += `<rect x="${92 + c * 11}" y="${36 + r * 11}" width="11" height="11" fill="${['#87a94c', '#7a9b41', '#96b65b'][(r * 2 + c) % 3]}"/>`; }
+  tiles('scan', w, h, [
+    ['Quick look', 'the whole glass, very coarse', glass + blocks],
+    ['Scan the subject', 'only that part, in full detail', glass + `<rect x="78" y="22" width="126" height="94" fill="var(--amber)" fill-opacity=".16"/>` + leaf({ x: 141, y: 69, size: 104 }) + frame(78, 22, 126, 94)],
+    ['Check it right away', 'its turn, its side and its edges', leaf({ x: 118, y: 89, size: 150, turn: 90 }) + `<path d="M200 89A82 82 0 0 1 126 171" fill="none" stroke="var(--arrow)" stroke-width="3.500" stroke-linecap="round"/><text class="b" x="194" y="160">90°</text>` + tick(198, 44, 20)]]);
+}
+
+/* ---- mistakes the app notices ---- */
+{
+  const w = 190, h = 140, list = [
+    ['Same turn twice', 'each scan needs its own', leaf({ x: 46, y: 78, size: 68 }) + leaf({ x: 146, y: 78, size: 68 }) + `<path d="M90 74h12M90 82h12" stroke="var(--dim)" stroke-width="2.500" stroke-linecap="round"/>`],
+    ['Other side up', 'keep the same side down', leaf({ x: 95, y: 84, size: 118, opacity: .5 }) + `<path d="M34 84H160" stroke="var(--dim)" stroke-width="1.500" stroke-dasharray="5 4"/><path d="M95 116C142 116 142 50 101 50M109 42l-9 8 9 8" fill="none" stroke="var(--arrow)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`],
+    ['Too close together', 'leave at least 5 mm', leaf({ x: 96, y: 58, size: 92 }) + petal(98, 98, 84, 0)],
+    ['Over the edge', 'keep it all on the glass', `<clipPath id="cut"><rect x="20" y="36" width="126" height="90"/></clipPath><rect x="20" y="36" width="126" height="90" rx="5" fill="var(--bed)" stroke="var(--glass)"/>${leaf({ x: 126, y: 80, size: 104, opacity: .3 })}<g clip-path="url(#cut)">${leaf({ x: 126, y: 80, size: 104 })}</g>`]];
+  $('mistakes').innerHTML = `<div class="row" style="justify-content:space-between">${list.map(([t, n, s]) => `<div style="width:${w}px"><svg width="${w}" height="${h}"><rect width="${w}" height="${h}" rx="12" fill="var(--tile)"/>${s}${badge(22, 22, false)}</svg><p style="padding-top:10px"><b>${t}</b></p><p class="dim" style="font-size:13px">${n}</p></div>`).join('')}</div>`;
+}
+
+/* ---- the outline without the cast shadow ---- */
+{
+  const w = 254, h = 178, blur = '<defs><filter id="soft" x="-30%" y="-40%" width="160%" height="180%"><feGaussianBlur stdDeviation="4"/></filter></defs>';
+  const shade = (x, y, s, o) => `<g filter="url(#soft)">${outlineOnly(x, y, s, 0, `fill="var(--shade)" fill-opacity="${o}"`)}</g>`;
+  const at = [[0, -13], [13, 0], [0, 13], [-13, 0]];
+  tiles('shadow', w, h, [
+    ['One scan', 'the shadow could pass for leaf', blur + bed(16, 12, 222, 154, 150) + shade(126, 60, 140, .6) + leaf({ x: 128, y: 76, size: 140 })],
+    ['The shadow moves', 'a different side in every scan', at.map(([x, y]) => shade(127 + x, 88 + y, 150, .42)).join('') + leaf({ x: 127, y: 88, size: 150 }) + at.map(([x, y]) => diamond(127 - x * 7.500, 88 - y * 5.600, 6)).join('')],
+    ['Keep what the scans share', 'an outline without any shadow', leaf({ x: 127, y: 88, size: 150 }) + outlineOnly(127, 88, 158, 0, 'fill="none" stroke="var(--arrow)" stroke-width="2.5"')]]);
+}
+
+/* ---- which edge the light comes from ---- */
+{
+  const w = 254, h = 178, cx = 127, cy = 89, R = 72;
+  const axis = (a, c, dash = '') => `<path d="M${cx - R * Math.cos(rad(a))} ${cy + R * Math.sin(rad(a))}L${cx + R * Math.cos(rad(a))} ${cy - R * Math.sin(rad(a))}" stroke="${c}" stroke-width="2.500" stroke-linecap="round" ${dash}/>`;
+  const round = `<circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="var(--dim)" stroke-width="1.500"/>`;
+  const shade = (x, y, s, o) => `<g filter="url(#softer)">${outlineOnly(x, y, s, 0, `fill="var(--shade)" fill-opacity="${o}"`)}</g>`;
+  const spot = (x, y, c) => `<circle cx="${x}" cy="${y}" r="8" fill="none" stroke="${c}" stroke-width="2.500"/>`;
+  tiles('lamp', w, h, [
+    ['Find the line', 'only one makes a possible surface', round + [0, 30, 60, 120, 150].map(a => axis(a, 'var(--dim)', 'stroke-opacity=".45" stroke-dasharray="4 5"')).join('') + axis(90, 'var(--arrow)') + leaf({ x: cx, y: cy, size: 92, lamp: 270 }) + diamond(cx, cy - R, 8) + diamond(cx, cy + R, 8)],
+    ['Find the end', 'the lid is darker away from the lamp', '<defs><filter id="softer" x="-30%" y="-40%" width="160%" height="180%"><feGaussianBlur stdDeviation="4"/></filter></defs>' + `<rect x="14" y="12" width="226" height="138" rx="8" fill="var(--lid)"/>` + shade(cx, cy - 23, 140, .55) + leaf({ x: cx, y: cy - 8, size: 140, lamp: 270 }) + spot(cx + 8, cy - 51, 'var(--text)') + spot(cx + 8, cy + 37, 'var(--arrow)') + diamond(cx, h - 13, 8)],
+    ['Correct the skew', 'the light is rarely perfectly straight', round + axis(90, 'var(--dim)', 'stroke-dasharray="4 5"') + axis(83, 'var(--arrow)') + leaf({ x: cx, y: cy, size: 92, lamp: 263 }) + diamond(cx + R * Math.cos(rad(263)), cy - R * Math.sin(rad(263)), 8)]]);
+}
+
+/* ---- four turns or eight ---- */
+{
+  const panel = (x, n, title, l1, l2) => { const cx = x + 206, cy = 168, R = 86, step = 360 / n;
+    const at = Array.from({ length: n }, (_, i) => 270 + i * step), P = (a, r) => [cx + r * Math.cos(rad(a)), cy - r * Math.sin(rad(a))];
+    const [ax, ay] = P(270 + 5, R), [bx, by] = P(270 + step - 9, R), dir = -(270 + step - 9) - 90;
+    return `<rect x="${x}" width="412" height="334" rx="12" fill="var(--tile)"/><text class="b" x="${x + 20}" y="32">${title}</text>
+      <circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="var(--dim)" stroke-opacity=".5" stroke-width="1.500" stroke-dasharray="3 5"/>
+      <path d="M${ax} ${ay}A${R} ${R} 0 0 0 ${bx} ${by}" fill="none" stroke="var(--arrow)" stroke-width="4" stroke-linecap="round"/><path transform="translate(${bx} ${by}) rotate(${dir})" d="M-5 -7L5 0L-5 7Z" fill="var(--arrow)" stroke="var(--arrow)" stroke-width="2" stroke-linejoin="round"/>
+      ${leaf({ x: cx, y: cy, size: 116 })}` + at.map((a, i) => { const [X, Y] = P(a, R), [U, V] = P(a, R + 22); return diamond(X, Y, 9) + `<text class="dim" x="${U}" y="${V + 5}" text-anchor="middle" style="font-size:13px">${i + 1}</text>`; }).join('') +
+      `<text x="${x + 20}" y="302">${l1}</text><text class="dim" x="${x + 20}" y="322" style="font-size:13px">${l2}</text>`; };
+  $('eight').innerHTML = svg(840, 334, panel(0, 4, 'Four scans, a quarter turn apart', 'One measurement to spare', 'The normal choice. Quick, and enough for most subjects.') + panel(428, 8, 'Eight scans, an eighth of a turn apart', 'Five measurements to spare', 'Twice the scanning, for shiny, bumpy or noisy subjects.'));
+}
+
+/* ---- with eight scans several can be spoiled ---- */
+{
+  const w = 412, h = 190, base = [.46, .12, .15], F = (f, a) => f[0] + f[1] * Math.cos(rad(a)) + f[2] * Math.sin(rad(a)), X = a => 30 + 352 * a / 315, Y = v => 196 - 175 * v;
+  const line = (f, c) => { let d = ''; for (let a = -12; a <= 327; a += 5) d += (d ? 'L' : 'M') + X(a).toFixed(1) + ' ' + Y(F(f, a)).toFixed(1); return `<path d="${d}" fill="none" stroke="${c}" stroke-width="2.500"/>`; };
+  const dot = (a, v, ok) => ok ? `<circle cx="${X(a)}" cy="${Y(v)}" r="6.500" fill="var(--text)" stroke="var(--tile)" stroke-width="2"/>` : `<circle cx="${X(a)}" cy="${Y(v)}" r="6.500" fill="var(--tile)" stroke="var(--bad)" stroke-width="2.500"/>`;
+  // least squares through all points, for equally spaced turns
+  const all = (az, s) => [s.reduce((p, v) => p + v) / az.length, 2 / az.length * s.reduce((p, v, i) => p + v * Math.cos(rad(az[i])), 0), 2 / az.length * s.reduce((p, v, i) => p + v * Math.sin(rad(az[i])), 0)];
+  const four = [0, 90, 180, 270], eight = [0, 45, 90, 135, 180, 225, 270, 315], spoil = { 0: .3, 180: -.17, 225: -.14 };
+  const see = az => az.map(a => F(base, a) + (spoil[a] || 0));
+  tiles('outvoted', w, h, [
+    ['Four scans, two spoiled', 'nothing tells which ones, so the wave is wrong', line(base, 'var(--part)') + `<text class="dim" x="${X(8)}" y="${Y(F(base, 40)) + 26}" style="font-size:13px">the real wave</text>` + line(all(four, see(four)), 'var(--amber-line)') + four.map((a, i) => dot(a, see(four)[i], true)).join('')],
+    ['Eight scans, three spoiled', 'the other five agree, so the odd ones are left out', line(base, 'var(--amber-line)') + eight.map((a, i) => dot(a, see(eight)[i], !spoil[a])).join('')]]);
+  document.querySelector('#outvoted svg[style]')?.remove();
+}
+
+/* ---- red, green and blue are read one after another ---- */
+{
+  const w = 254, h = 178, rgb = ['#e5484d', '#3aa655', '#3b7ddd'], s = 15;
+  const rows = off => { let o = ''; for (let r = 0; r < 10; r++) { const v = off.map(k => r - k >= 3 && r - k < 6 ? 70 : 214); for (let c = 0; c < 14; c++) o += `<rect x="${22 + c * s + .5}" y="${14 + r * s + .5}" width="${s - 1}" height="${s - 1}" rx="1.500" fill="rgb(${v})"/>`; } return o; };
+  tiles('colours', w, h, [
+    ['One colour at a time', 'while the bar keeps moving', rgb.map((c, i) => `<rect x="30" y="${44 + i * 34}" width="160" height="10" rx="5" fill="${c}"/>`).join('') + `<path d="M220 44V120M211 111l9 10 9-10" fill="none" stroke="var(--dim)" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round"/>`],
+    ['Coloured edges', 'each colour lands a little apart', rows([0, 1, 2])],
+    ['Put back in place', 'the offset is measured and removed', rows([1, 1, 1])]]);
+}
+
+/* ---- tilt becomes height ---- */
+{
+  const w = 254, h = 178, f = x => 104 - 38 * Math.exp(-(((x - 92) / 30) ** 2)) - 22 * Math.exp(-(((x - 182) / 22) ** 2)), d = x => (f(x + 1) - f(x - 1)) / 2;
+  const seg = (x, y) => { const a = Math.atan(d(x)); return `<path d="M${x - 7 * Math.cos(a)} ${y - 7 * Math.sin(a)}L${x + 7 * Math.cos(a)} ${y + 7 * Math.sin(a)}" stroke="var(--arrow)" stroke-width="3.500" stroke-linecap="round"/>`; };
+  const xs = Array.from({ length: 12 }, (_, i) => 28 + i * 18); let curve = ''; for (let x = 20; x <= 234; x += 3) curve += (x > 20 ? 'L' : 'M') + x + ' ' + f(x).toFixed(1);
+  const go = (x1, y1, x2, y2) => { const a = Math.atan2(y2 - y1, x2 - x1); return `<path d="M${x1} ${y1}L${x2} ${y2}" stroke="var(--dim)" stroke-width="2.500" stroke-linecap="round"/><path transform="translate(${x2} ${y2}) rotate(${a * 180 / Math.PI})" d="M-8 -6L0 0L-8 6" fill="none" stroke="var(--dim)" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round"/>`; };
+  tiles('raise', w, h, [
+    ['Tilts', 'how steep every point is', xs.map(x => seg(x, 89)).join('')],
+    ['Joined into height', 'the surface that fits them best', `<path d="${curve}V146H20Z" fill="var(--leaf)" fill-opacity=".28"/><path d="${curve}" fill="none" stroke="var(--leaf)" stroke-width="3"/>` + xs.map(x => seg(x, f(x))).join('')],
+    ['Remove the impossible', 'a round trip must end at its start', go(76, 40, 172, 40) + go(184, 52, 184, 124) + go(172, 136, 82, 136) + go(70, 124, 70, 54) + `<circle cx="70" cy="40" r="5" fill="var(--text)"/><text x="126" y="28" text-anchor="middle">up 3</text><text x="196" y="93">up 1</text><text x="126" y="160" text-anchor="middle">down 2</text><text x="58" y="93" text-anchor="end">down 1</text><text class="b" x="127" y="86" text-anchor="middle" style="fill:var(--bad)">1 too high</text><text class="dim" x="127" y="106" text-anchor="middle">so it is noise</text>`]]);
+}
+
+/* ---- the check on every result ---- */
+{
+  const w = 254, h = 178, plus = (x, y) => `<path d="M${x - 7} ${y}h14M${x} ${y - 7}v14" stroke="var(--dim)" stroke-width="2.500" stroke-linecap="round"/>`;
+  tiles('check', w, h, [
+    ['Add opposite scans', 'their shading cancels out', leaf({ x: 62, y: 46, size: 88, lamp: 180 }) + diamond(12, 46, 6) + plus(127, 46) + leaf({ x: 188, y: 46, size: 88, lamp: 0 }) + diamond(242, 46, 6) + `<path d="M127 74v18M121 86l6 7 6-7" fill="none" stroke="var(--dim)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>` + leaf({ x: 127, y: 132, size: 104 })],
+    ['Two plain pictures', 'one from each opposite pair', leaf({ x: 100, y: 50, size: 116 }) + leaf({ x: 100, y: 130, size: 116 }) + `<text class="dim" x="176" y="55">1 and 3</text><text class="dim" x="176" y="135">2 and 4</text>`],
+    ['Measure the shift', 'anything left is an error', `<clipPath id="eye"><circle cx="127" cy="89" r="74"/></clipPath><circle cx="127" cy="89" r="74" fill="var(--bed)"/><g clip-path="url(#eye)" fill="none" stroke-width="9" stroke-linecap="round"><path d="M40 122L214 74M118 100L84 20M150 92L206 168" stroke="var(--leaf)"/><path d="M40 122L214 74M118 100L84 20M150 92L206 168" transform="translate(9 -11)" stroke="var(--arrow)" stroke-opacity=".75"/></g><circle cx="127" cy="89" r="74" fill="none" stroke="var(--dim)" stroke-width="2"/>`]]);
+}
+
+/* ---- where the roughness map comes from ---- */
+{
+  const w = 254, h = 178; let seed = 11; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647 - .5;
+  let jag = 'M20 118'; for (let x = 20; x <= 234; x += 6) jag += `L${x} ${(118 + (x > 92 && x < 176 ? rnd() * 20 : 0)).toFixed(1)}`;
+  const beam = (x, dx, dy) => `<path d="M${x} 108l${dx} ${dy}" stroke="var(--arrow)" stroke-width="2.500" stroke-linecap="round"/>`;
+  tiles('rough', w, h, [
+    ['Your base value', 'one number for the material', `<rect x="22" y="20" width="210" height="96" rx="8" fill="#8c8c8c"/><path d="M34 146H220" stroke="var(--line)" stroke-width="5" stroke-linecap="round"/><path d="M34 146H136" stroke="var(--arrow)" stroke-width="5" stroke-linecap="round"/><circle cx="136" cy="146" r="9" fill="var(--text)" stroke="var(--tile)" stroke-width="3"/>`],
+    ['Very fine relief', 'scatters the light in all directions', `<path d="${jag}V150H20Z" fill="var(--leaf)" fill-opacity=".28"/><path d="${jag}" fill="none" stroke="var(--leaf)" stroke-width="3" stroke-linejoin="round"/>` + [26, 36, 46, 192, 202, 212].map(x => beam(x, 18, -52)).join('') + beam(134, 0, -62) + beam(126, -20, -54) + beam(142, 20, -54) + beam(118, -34, -32) + beam(150, 34, -32)],
+    ['Rougher there', 'lighter means rougher', `<defs><linearGradient id="rg"><stop offset=".3" stop-color="#8c8c8c"/><stop offset=".45" stop-color="#d6d6d6"/><stop offset=".6" stop-color="#d6d6d6"/><stop offset=".75" stop-color="#8c8c8c"/></linearGradient></defs><rect x="22" y="20" width="210" height="138" rx="8" fill="url(#rg)"/>`]]);
+}
+
+/* ---- pictures made from real scans ---- */
+const shots = (id, cols, w, h, list, gap = 16) => { $(id).innerHTML = `<div style="display:grid;grid-template-columns:repeat(${cols},${w}px);gap:18px ${gap}px">${list.map(([f, t, n = '']) => `<div style="position:relative"><img src="${W}/${f}.png" width="${w}" height="${h}" style="border-radius:8px">${t ? `<p style="padding-top:8px"><b>${t}</b></p>` : ''}${n ? `<p class="dim" style="font-size:13px">${n}</p>` : ''}</div>`).join('')}</div>`; };
+{
+  const names = ['Light from below', 'Light from the left', 'Light from above', 'Light from the right'];
+  shots('difference', 2, 412, 214, names.map((n, i) => [`diff-${i}`, n]));
+  shots('coverage', 2, 412, 256, [['cover-leaf', 'A glossy leaf', 'lit from its maps'], ['cover-fix', 'Where one scan was left out', 'amber: solved from the other three']]);
+  const thirds = ['subject', 'before', 'now'];
+  $('compare').innerHTML = `<div style="display:grid;grid-template-columns:repeat(3,269px);gap:10px 16.5px"><p><b>The subject</b></p><p><b>Before</b></p><p><b>Now</b></p>${['karalioki', 'autumn', 'pcb'].flatMap(s => thirds.map(k => `<img src="${W}/cmp-${s}-${k}.png" width="269" height="200" style="border-radius:8px">`)).join('')}</div>`;
+  shots('known', 3, 269, 220, [['known-truth', 'The true surface', 'known exactly, because it was computed'], ['known-before', 'Before', `${D.before}° off on average`], ['known-now', 'Now', `${D.now}° off on average`]], 16.5);
+}
+
+/* ---- reading a normal map ---- */
+{
+  const ball = (x, f, name) => `<g transform="translate(${x} 0)">
+    <image href="${W}/${f}.png" x="70" y="42" width="170" height="170"/>
+    <text class="b" x="155" y="16" text-anchor="middle">${name}</text>
+    <text class="dim" x="62" y="132" text-anchor="end">Left</text><text class="dim" x="248" y="132">Right</text>
+    <text class="dim" x="155" y="37" text-anchor="middle">Up</text><text class="dim" x="155" y="232" text-anchor="middle">Down</text></g>`;
+  $('normal').innerHTML = `<svg width="840" height="270" viewBox="0 0 840 270">${ball(0, 'ball-gl', 'normal_gl.png')}${ball(530, 'ball-dx', 'normal_dx.png')}
+    ${leaf({ x: 420, y: 127, size: 214, look: 'normal' })}
+    <text class="b" x="420" y="16" text-anchor="middle">On a leaf</text>
+    <text class="dim" x="155" y="262" text-anchor="middle">Blender, Unity, Godot</text><text class="dim" x="685" y="262" text-anchor="middle">Unreal Engine</text><text class="dim" x="420" y="232" text-anchor="middle">Each slope has its own colour</text></svg>`;
+}
+</script></body></html>

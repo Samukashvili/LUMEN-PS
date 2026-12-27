@@ -4,7 +4,7 @@ __pycache__/
 .pytest_cache/
 
 # Large capture data & pipeline outputs (regenerate via the CLI).
-# Anchored to root so docs/scans and docs/qa (reference material) stay tracked.
+# Anchored to root so docs/scans (reference material) stays tracked.
 /scans/
 /out/
 /out_quarter/
@@ -16,5 +16,5 @@ __pycache__/
 /.lumen-ps/
 
 # Local logo exploration, source artwork, and delivery kits.
-# Production assets remain tracked under leafscan/web/static/brand/.
+# Production assets remain tracked under lumenps/static/brand/.
 /docs/branding/

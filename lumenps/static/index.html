@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>LUMEN-PS</title>
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/static/brand/favicon.svg" type="image/svg+xml">
+<link rel="alternate icon" href="/static/brand/favicon.ico">
+<link rel="apple-touch-icon" href="/static/brand/apple-touch-icon.png">
+<link rel="stylesheet" href="/static/css/app.css">
+<script src="/static/js/theme.js"></script>
+<script type="module" src="/static/js/main.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <g id="i-plus"><path d="M12 5v14M5 12h14"/></g>
+    <g id="i-search"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></g>
+    <g id="i-back"><path d="m14 6-6 6 6 6"/></g>
+    <g id="i-more"><circle cx="5" cy="12" r=".8"/><circle cx="12" cy="12" r=".8"/><circle cx="19" cy="12" r=".8"/></g>
+    <g id="i-check"><path d="m5 12.5 4.5 4.5L19 7.5"/></g>
+    <g id="i-warn"><path d="M12 4 2.8 19.5h18.4zM12 10v4.5M12 17v.2"/></g>
+    <g id="i-info"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8v.2"/></g>
+    <g id="i-close"><path d="m6 6 12 12M18 6 6 18"/></g>
+    <g id="i-scan"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.500A1.5 1.5 0 0 1 20 5.500V8M20 16v2.500a1.5 1.5 0 0 1-1.5 1.500H16M8 20H5.500A1.5 1.5 0 0 1 4 18.500V16M4 12h16"/></g>
+    <g id="i-file"><path d="M12 15V4M8 8l4-4 4 4M4.5 14v4.500A1.5 1.5 0 0 0 6 20h12a1.5 1.5 0 0 0 1.5-1.500V14"/></g>
+    <g id="i-down"><path d="M12 4v11M8 11l4 4 4-4M4.5 19.500h15"/></g>
+    <g id="i-folder"><path d="M3.5 18V6.500A1.5 1.5 0 0 1 5 5h4l2 2.500h8A1.5 1.5 0 0 1 20.5 9v9A1.5 1.5 0 0 1 19 19.500H5A1.5 1.5 0 0 1 3.5 18z"/></g>
+    <g id="i-trash"><path d="M4.5 7h15M9.5 7V4.500h5V7M6.5 7l.8 12.500h9.400L17.5 7M10.2 11v5M13.8 11v5"/></g>
+    <g id="i-turn"><path d="M5 12a7 7 0 0 1 12-4.900L19.5 9.500M19.5 4.500v5h-5M19 12a7 7 0 0 1-12 4.900L4.5 14.500M4.5 19.500v-5h5"/></g>
+    <g id="i-fit"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></g>
+    <g id="i-minus"><path d="M5 12h14"/></g>
+    <g id="i-theme"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></g>
+    <g id="i-power"><path d="M12 3.500V11M7 6.500a7.5 7.5 0 1 0 10 0"/></g>
+    <g id="i-light"><circle cx="12" cy="12" r="3.5"/><path d="M12 3v2.500M12 18.500V21M3 12h2.500M18.5 12H21M5.6 5.600l1.8 1.800M16.6 16.600l1.8 1.800M18.4 5.600l-1.8 1.800M7.4 16.600l-1.8 1.8"/></g>
+  </defs>
+</svg>
+
+<div class="app" id="app">
+  <aside class="library" id="library" aria-label="Library">
+    <header class="library-head">
+      <a href="#/" class="logo" aria-label="LUMEN-PS, library">
+        <svg viewBox="0 0 256 256" width="28" height="28" aria-hidden="true"><path fill="currentColor" d="M128 29A99 99 0 1 0 227 128H185A57 57 0 1 1 128 71Z"/><path fill="#F5A33B" d="M192 28L224 60L192 92L160 60Z"/></svg>
+        <span>LUMEN-PS</span>
+      </a>
+      <button class="icon-btn" id="theme" type="button" aria-label="Switch between light and dark"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-theme"/></svg></button>
+      <button class="icon-btn" id="power" type="button" aria-label="Shut down LUMEN-PS"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-power"/></svg></button>
+    </header>
+    <button class="btn btn-main wide" id="new" type="button"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-plus"/></svg>New scan</button>
+    <label class="search" id="search-box" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"/></svg>
+      <input id="search" type="search" placeholder="Search" aria-label="Search the library" autocomplete="off"></label>
+    <nav id="list" class="list" aria-label="Your scans"></nav>
+    <footer class="scanner" id="scanner"></footer>
+  </aside>
+  <main id="main" class="main" tabindex="-1"></main>
+</div>
+
+<div id="toasts" class="toasts" role="status" aria-live="polite"></div>
+<div id="announce" class="sr" aria-live="polite"></div>
+
+<dialog id="confirm" class="dialog" aria-labelledby="confirm-title" aria-describedby="confirm-text">
+  <form method="dialog">
+    <h2 id="confirm-title"></h2>
+    <p id="confirm-text"></p>
+    <div class="row end">
+      <button class="btn" value="no" id="confirm-no" autofocus>Cancel</button>
+      <button class="btn btn-danger" value="yes" id="confirm-yes"></button>
+    </div>
+  </form>
+</dialog>
+<noscript>LUMEN-PS needs JavaScript to run.</noscript>
+</body>
+</html>

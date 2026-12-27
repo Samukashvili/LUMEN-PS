@@ -1,0 +1,148 @@
+"""Fill examples/ from finished sessions: maps at a handy size, a preview for each, and one set of raw scans.
+
+Only our own scans belong here: these files are given away.
+
+    python docs/illustrations/examples.py
+"""
+import json
+import math
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import cv2
+import numpy as np
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+from lumenps import pipeline as P  # noqa: E402
+
+OUT = ROOT / "examples"
+SIZE = 1536
+SETS = {
+    "kiwi-leaf": "kiwi-leaf*/out", "autumn-leaf": "dry-leaves*/out/subject_08",
+    "dry-leaf": "dry-leaves*/out/subject_06", "karalioki-leaf": "karalioki*/out",
+    "red-petal": "flower-1*/out/subject_02", "yellow-petal": "flower-2*/out/subject_05",
+    "circuit-board": "pcb*/out", "green-leaf": "flower-1*/out/subject_04",
+    "packing-foam": "untitled-20261227-163538/out",            # built with Flatten at 1
+}
+
+
+def load(path):
+    a = cv2.imdecode(np.fromfile(str(path), np.uint8), cv2.IMREAD_UNCHANGED)
+    a = a.astype(np.float32) / np.iinfo(a.dtype).max
+    return a[..., ::-1] if a.ndim == 3 else a
+
+
+def save(path, a, bits=8):
+    top = 255 if bits == 8 else 65535
+    a = (np.clip(a, 0, 1) * top + 0.5).astype(np.uint8 if bits == 8 else np.uint16)
+    if a.ndim == 3:
+        a = a[..., [2, 1, 0, 3][:a.shape[2]]]
+    cv2.imencode(".png", a, [cv2.IMWRITE_PNG_COMPRESSION, 9])[1].tofile(str(path))
+
+
+def relit(colour, n, az=135, el=32):
+    a, e = math.radians(az), math.radians(el)
+    light = np.float32([math.cos(a) * math.cos(e), math.sin(a) * math.cos(e), math.sin(e)])
+    x = 1 - np.exp(-1.25 * colour * (0.12 + 1.75 * np.clip(n @ light, 0, None))[..., None])
+    return np.where(x <= 0.0031308, x * 12.92, 1.055 * x ** (1 / 2.4) - 0.055)
+
+
+def one(item):
+    name, where = item
+    src = next((ROOT / "sessions").glob(where))
+    dst = OUT / name
+    dst.mkdir(parents=True, exist_ok=True)
+    alpha = load(src / "alpha.png")
+    k = min(1, SIZE / max(alpha.shape))
+    small = (round(alpha.shape[1] * k), round(alpha.shape[0] * k))
+    sh = lambda a: cv2.resize(a, small, interpolation=cv2.INTER_AREA)
+    a = sh(alpha)
+    n = sh(load(src / "normal_gl.png") * 2 - 1)
+    n /= np.maximum(np.linalg.norm(n, axis=2, keepdims=True), 1e-6)
+    save(dst / "colour.png", np.dstack([sh(load(src / "albedo_srgb.png")), a]))
+    save(dst / "normal_gl.png", n / 2 + 0.5)
+    save(dst / "height.png", sh(load(src / "height.png")), 16)
+    save(dst / "roughness.png", sh(load(src / "roughness.png")))
+    # preview: colour on the left, relief alone in the middle, both relit on the right
+    lin = sh(load(src / "albedo.png"))
+    look = [sh(load(src / "albedo_srgb.png")), n / 2 + 0.5, relit(lin, n)]
+    h, w = a.shape
+    x = np.arange(w)[None, :] + (np.arange(h)[:, None] - h / 2) * -0.22
+    band = np.clip((x / w * 3).astype(int), 0, 2)
+    img = np.choose(band[..., None], look)
+    ys, xs = np.nonzero(a > 0.02)
+    box = slice(ys.min(), ys.max() + 1), slice(xs.min(), xs.max() + 1)
+    rgba = (np.dstack([img, a])[box].clip(0, 1) * 255 + 0.5).astype(np.uint8)
+    im = Image.fromarray(rgba)
+    im.thumbnail((500, 330), Image.LANCZOS)
+    card = Image.new("RGBA", (560, 390))
+    card.paste(im, ((560 - im.width) // 2, (390 - im.height) // 2))
+    card.save(dst / "preview.webp", quality=88, method=6)
+    r = json.loads((next(p for p in (src, src.parent) if (p / "atlas").exists() or p == src) / "result.json").read_text()
+                   if (src / "result.json").exists() else (src.parent / "result.json").read_text())
+    s = next(s for s in r["subjects"] if s["folder"] in ("", src.name))
+    return (f"{name}: {s['size_mm']} mm, {small[0]}x{small[1]}, {s['height_range_mm']:.2f} mm high, {s['quality']}, "
+            f"{s['alignment']['median_px']} px, {sum(f.stat().st_size for f in dst.iterdir()) / 1e6:.1f} MB")
+
+
+def foam_picture(src, dst=ROOT / "docs/assets/foam.webp"):
+    """The whole sheet in colour, normals and relit, and a piece of it enlarged."""
+    alpha, n = load(src / "alpha.png"), load(src / "normal_gl.png") * 2 - 1
+    lin, srgb = load(src / "albedo.png"), load(src / "albedo_srgb.png")
+    ys, xs = np.nonzero(alpha[::8, ::8] > 0.5)
+    box = slice(ys.min() * 8, ys.max() * 8), slice(xs.min() * 8, xs.max() * 8)
+    unit = lambda v: v / np.maximum(np.linalg.norm(v, axis=2, keepdims=True), 1e-6)
+    h = 900
+    w = round(h * (box[1].stop - box[1].start) / (box[0].stop - box[0].start))
+    sh = lambda a: cv2.resize(a[box], (w, h), interpolation=cv2.INTER_AREA)
+    a, small = sh(alpha), unit(sh(n))
+    sheets = [np.dstack([v, a]) for v in (sh(srgb), small / 2 + 0.5, relit(sh(lin), small))]
+    # 12 mm across the dent, where cells and wrinkles show
+    s = round(12 / 25.4 * 1200)
+    y, x = box[0].start + round(0.245 * (box[0].stop - box[0].start)) - s // 2, \
+        box[1].start + round(0.60 * (box[1].stop - box[1].start)) - s // 2
+    cut, side = np.s_[y:y + s, x:x + s], (h - 20) // 2
+    near = lambda a: cv2.resize(a[cut], (side, side), interpolation=cv2.INTER_AREA)
+    close = unit(near(n))
+    solid = np.ones((side, side), np.float32)
+    zoom = np.vstack([np.dstack([close / 2 + 0.5, solid]), np.zeros((h - 2 * side, side, 4), np.float32),
+                      np.dstack([relit(near(lin), close), solid])])
+    gap = np.zeros((h, 28, 4), np.float32)
+    row = [part for sheet in sheets for part in (sheet, gap)] + [zoom]
+    Image.fromarray((np.hstack(row).clip(0, 1) * 255 + 0.5).astype(np.uint8)).save(dst, quality=86, method=6)
+
+
+class Found(Exception):
+    pass
+
+
+def raw_scans():
+    """The four scans of the red petal, cropped out of the sheet it was scanned on."""
+    class Look(P.Pipeline):
+        def match_subjects(self):
+            raise Found(self, super().match_subjects())
+    folder = next((ROOT / "sessions").glob("flower-1*")) / "scans"
+    try:
+        Look([folder / f"k{i}.png" for i in range(4)], OUT / "tmp", dpis=[1200] * 4).run()
+    except Found as f:
+        pipe, subjects = f.args
+    dst = OUT / "try-it"
+    dst.mkdir(parents=True, exist_ok=True)
+    for i, place in enumerate(subjects[1]):
+        x0, y0, x1, y1 = place.box
+        img = pipe.images[i]
+        m = 40
+        cut = img[max(0, y0 - m):y1 + m, max(0, x0 - m):x1 + m]
+        Image.fromarray(cut).save(dst / f"scan-{i + 1}.png", dpi=(1200, 1200), optimize=True)
+        print("scan", i + 1, cut.shape, round((dst / f"scan-{i + 1}.png").stat().st_size / 1e6, 2), "MB")
+
+
+if __name__ == "__main__":
+    with ThreadPoolExecutor(3) as pool:
+        for line in pool.map(one, SETS.items()):
+            print(line)
+    foam_picture(next((ROOT / "sessions").glob(SETS["packing-foam"])))
+    raw_scans()
