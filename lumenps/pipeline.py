@@ -589,14 +589,12 @@ class Pipeline:
             del zp, zq
         if opt.flatten > 0:
             z, p, q = self.flatten(z, p, q, inside, odpi)
-        p *= inside
-        q *= inside
+        p, q, z = (onto_edge(v * inside, inside, alpha) for v in (p, q, z))
         stage(0.80, "Building colour and roughness")
         alb *= np.sqrt(1 + p * p + q * q)[..., None]       # undo foreshortening
         alb = np.clip(bleed(alb, core), 0, 1)
         n = slopes_to_normal(p, q)
         rough = self.roughness_map(p, q, inside, odpi)
-        z *= inside
         z_mm = z * 25.4 / odpi
         del p, q, z, core, inside
         # --- frame ---
@@ -851,7 +849,8 @@ class Pipeline:
 
         A cast shadow lands on a different side of the subject in every scan, so
         the outline three of every four aligned scans agree on is free of it.  The edge
-        is then placed where the picture is half subject, half lid.
+        is then placed where the picture is half subject, half lid, to a fraction of
+        a pixel, and drawn smooth.
         """
         h, w = shape
         mm = odpi / 25.4
@@ -873,6 +872,7 @@ class Pipeline:
         core = cv2.erode(sure.astype(np.uint8), el(1)).astype(np.float32) + 0.02 * sure
         near = lambda v: cv2.GaussianBlur(v, (0, 0), max(1.0, 0.5 * mm / q))
         F = near(small * core[..., None]) / np.maximum(near(core), 1e-5)[..., None]
+        share = np.zeros((h, w), np.float32)                 # how much of a pixel is subject
         unlike = np.zeros((h, w), bool)                      # visibly not lid
         for r in range(0, h, 1024):
             part = slice(r, min(h, r + 1024))
@@ -882,10 +882,11 @@ class Pipeline:
             d = 1 - cv2.remap(F, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
             size = (d * d).sum(-1)
             cover = ((1 - lit[part]) * d).sum(-1) / np.maximum(size, 1e-3)
-            unlike[part] = outer[part] & (size > 0.02) & (cover > 0.5)
+            share[part] = np.where(size > 0.02, np.clip(cover, 0, 1), 0) * outer[part]
+            unlike[part] = share[part] > 0.5
         ring = inner & (depth < 2.5 * mm)
         ring = ring if ring.sum() > 200 else coarse
-        fine = inner | unlike
+        fine = (inner & ~self._bare_lid(inner & ~unlike, outer & ~unlike, coarse, depth, mm)) | unlike
         if unlike[ring].mean() < 0.85:
             # Parts are as pale as the lid.  Learn how much too wide the outline is
             # where the edge can be seen, and trim the rest by the same amount.
@@ -908,7 +909,31 @@ class Pipeline:
             gone = cv2.morphologyEx((coarse & ~unlike).astype(np.uint8), cv2.MORPH_OPEN, el(0.15 * mm))
             n, lab, st, _ = cv2.connectedComponentsWithStats(gone, connectivity=4)
             fine &= ~np.r_[False, st[1:, 4] >= (0.6 * mm) ** 2][lab]
-        return np.clip(cv2.GaussianBlur(fine.astype(np.float32), (0, 0), 0.7), 0, 1)
+        return smooth_edge(fine, share, unlike, max(1.0, 0.05 * mm))
+
+    @staticmethod
+    def _bare_lid(pale, passable, coarse, depth, mm):
+        """Lid that a wide shadow has put deep inside the rough outline.
+
+        It is open to the outside and shallow. A white part of the subject reaches
+        further in, or is closed off by the rest of it.
+        """
+        out = np.zeros(pale.shape, bool)
+        n, lab, st, _ = cv2.connectedComponentsWithStats(pale.astype(np.uint8), connectivity=4)
+        if n < 2:
+            return out
+        wide = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * max(1, int(0.05 * mm)) + 1,) * 2)
+        way = cv2.morphologyEx((passable | ~coarse).astype(np.uint8), cv2.MORPH_OPEN, wide)
+        _, reach = cv2.connectedComponents(way, connectivity=4)
+        outside = np.unique(reach[~coarse & (way > 0)])
+        open_ = np.isin(reach, outside[outside > 0])
+        for i in range(1, n):
+            x, y, bw, bh, _ = st[i]
+            box = np.s_[y:y + bh, x:x + bw]
+            here = lab[box] == i
+            if depth[box][here].max() < 4 * mm and open_[box][here].any():
+                out[box] |= here
+        return out
 
     def flatten(self, z, p, q, inside, odpi):
         s = 4.0 / 25.4 * odpi
@@ -952,6 +977,39 @@ def _crop(a, fr, value):
         v = 0 if value is None else value
         out = cv2.copyMakeBorder(out, *pads, mode, value=[v] * 4)
     return np.ascontiguousarray(out)
+
+
+def onto_edge(v, inside, alpha):
+    """Carry values from inside the outline to the partly covered pixels along it."""
+    rim = (alpha > 0) & ~inside
+    weight = cv2.blur(inside.astype(np.float32), (5, 5))
+    return np.where(rim, cv2.blur(v, (5, 5)) / np.maximum(weight, 1e-3), v).astype(np.float32)
+
+
+def smooth_edge(solid, share, seen, sigma, ramp=1.5):
+    """Turn a yes-or-no outline into a smooth one that knows fractions of a pixel.
+
+    solid: the outline.  share: how much of each pixel is subject, trusted where the
+    edge itself was seen.  sigma evens out noise along the edge.  Returns 0 to 1,
+    rising over `ramp` pixels across the edge.
+    """
+    k = np.ones((5, 5), np.uint8)
+    u8 = solid.astype(np.uint8)
+    band = (cv2.dilate(u8, k) > 0) & (cv2.erode(u8, k) == 0)
+    trusted = cv2.erode((seen == solid).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+    f = np.where(band & trusted, share, solid).astype(np.float32)
+    f = cv2.GaussianBlur(f, (0, 0), sigma)
+    slope = np.hypot(cv2.Scharr(f, cv2.CV_32F, 1, 0), cv2.Scharr(f, cv2.CV_32F, 0, 1)) / 32
+    a = np.clip(0.5 + (f - 0.5) / np.maximum(slope * ramp, 1e-4), 0, 1)
+    reach = np.ones((2 * int(np.ceil(2 * sigma)) + 3,) * 2, np.uint8)
+    a[cv2.dilate(u8, reach) == 0] = 0
+    a[cv2.erode(u8, reach, borderValue=1) > 0] = 1
+    # hairs and tips too fine to survive the smoothing keep their own edge
+    lost = solid & (cv2.dilate((a > 0.5).astype(np.uint8), np.ones((3, 3), np.uint8)) == 0)
+    if lost.any():
+        own = np.clip(cv2.GaussianBlur(solid.astype(np.float32), (0, 0), 0.7), 0, 1)
+        a = np.where(cv2.dilate(lost.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0, np.maximum(a, own), a)
+    return a
 
 
 def grade(r, scans=4):

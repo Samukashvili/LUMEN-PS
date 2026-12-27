@@ -61,7 +61,7 @@ def write_maps(out: Path, *, normal, albedo, alpha, height_mm, roughness, cutout
     v = height_mm[inside]
     lo, hi = (float(v.min()), float(v.max())) if v.size else (0.0, 1.0)
     span = max(hi - lo, 1e-6)
-    level = np.where(inside, np.clip((height_mm - lo) / span, 0, 1), np.clip((0 - lo) / span, 0, 1))
+    level = np.where(alpha > 0, np.clip((height_mm - lo) / span, 0, 1), np.clip((0 - lo) / span, 0, 1))
     maps = [("normal_gl.png", n, 16), ("normal_dx.png", dx, 16), ("albedo.png", albedo, 16),
             ("albedo_srgb.png", s, 8), ("alpha.png", alpha, 8), ("height.png", level, 16),
             ("roughness.png", roughness, 16), ("height_mm.tif", height_mm, 32)]

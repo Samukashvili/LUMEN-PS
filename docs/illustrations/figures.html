@@ -35,6 +35,7 @@ svg{display:block;overflow:visible}svg text{font:400 15px Inter;fill:var(--text)
 <section class="fig" id="scan"></section>
 <section class="fig" id="mistakes"></section>
 <section class="fig" id="shadow"></section>
+<section class="fig" id="edge"></section>
 <section class="fig" id="lamp"></section>
 <section class="fig" id="eight"></section>
 <section class="fig" id="outvoted"></section>
@@ -335,6 +336,24 @@ const mesh = (x, y, w, h, n, amp) => { const f = (u, v) => `${(x + u + amp * Mat
     ['Too close together', 'leave at least 5 mm', leaf({ x: 96, y: 58, size: 92 }) + petal(98, 98, 84, 0)],
     ['Over the edge', 'keep it all on the glass', `<clipPath id="cut"><rect x="20" y="36" width="126" height="90"/></clipPath><rect x="20" y="36" width="126" height="90" rx="5" fill="var(--bed)" stroke="var(--glass)"/>${leaf({ x: 126, y: 80, size: 104, opacity: .3 })}<g clip-path="url(#cut)">${leaf({ x: 126, y: 80, size: 104 })}</g>`]];
   $('mistakes').innerHTML = `<div class="row" style="justify-content:space-between">${list.map(([t, n, s]) => `<div style="width:${w}px"><svg width="${w}" height="${h}"><rect width="${w}" height="${h}" rx="12" fill="var(--tile)"/>${s}${badge(22, 22, false)}</svg><p style="padding-top:10px"><b>${t}</b></p><p class="dim" style="font-size:13px">${n}</p></div>`).join('')}</div>`;
+}
+
+/* ---- the edge of the cut-out, pixel by pixel ---- */
+{
+  let seed = 11; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647 - .5;
+  const cols = 11, rows = 8, s = 21, w = 254, h = 192, x0 = (w - cols * s) / 2, y0 = (h - rows * s) / 2;
+  const line = c => 5.6 - 2.9 * Math.sin((c + .6) / 11 * Math.PI * .92);                // the true edge: leaf lies below it
+  const part = (c, r) => { let n = 0; for (let i = 0; i < 8; i++) for (let k = 0; k < 8; k++) n += r + (k + .5) / 8 > line(c + (i + .5) / 8); return n / 64; };
+  const near = (c, r) => { let n = 0, t = 0; for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) { const k = x || y ? .5 : 2; n += k * part(c + x, r + y); t += k; } return n / t; };
+  const seen = Array.from({ length: rows * cols }, (_, i) => { const v = near(i % cols, Math.floor(i / cols)); return v > .02 && v < .98 ? Math.min(1, Math.max(0, v + rnd() * .22)) : v; });
+  const draw = f => { let o = ''; for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) o += `<rect x="${x0 + c * s + .5}" y="${y0 + r * s + .5}" width="${s - 1}" height="${s - 1}" rx="2" fill="var(--text)" fill-opacity=".07"/><rect x="${x0 + c * s + .5}" y="${y0 + r * s + .5}" width="${s - 1}" height="${s - 1}" rx="2" fill="#87a94c" fill-opacity="${f(c, r).toFixed(3)}"/>`; return o; };
+  let edge = ''; for (let c = 0; c <= cols; c += .25) edge += `${c ? 'L' : 'M'}${(x0 + c * s).toFixed(1)} ${(y0 + line(c) * s).toFixed(1)}`;
+  let step = `M${x0}`; for (let c = 0; c < cols; c++) { let r = 0; while (r < rows && seen[r * cols + c] <= .5) r++; step += `${c ? 'L' + (x0 + c * s) : ''} ${y0 + r * s}H${x0 + (c + 1) * s}`; }
+  const trace = d => `<path d="${d}" fill="none" stroke="var(--arrow)" stroke-width="2.500" stroke-linejoin="round" stroke-linecap="round"/>`;
+  tiles('edge', w, h, [
+    ['Measure each pixel', 'at the edge it is part leaf, part lid', draw((c, r) => seen[r * cols + c])],
+    ['Yes or no leaves steps', 'a hard cut follows the pixel grid', draw((c, r) => seen[r * cols + c] > .5 ? 1 : 0) + trace(step)],
+    ['Follow the parts instead', 'smooth, and in the same place', draw(part) + trace(edge)]]);
 }
 
 /* ---- the outline without the cast shadow ---- */

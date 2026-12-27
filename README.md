@@ -16,7 +16,7 @@ Scan something flat four times, a quarter turn apart. Get its relief, colour and
 
 *Real leaves and petals from an office scanner, lit using only the maps LUMEN-PS made.*
 
-[Start](#start) · [Scan](#scan-something) · [Maps](#what-you-get) · [Examples](#examples) · [How it works](docs/how-it-works.md)
+[Start](#start) · [Scan](#scan-something) · [Maps](#what-you-get) · [Examples](#examples) · [How it works](#how-it-works) · [Accuracy](#is-the-result-right)
 
 </div>
 
@@ -30,7 +30,7 @@ You need Windows, a flatbed scanner and [Python 3.11 or newer](https://www.pytho
 
 The first start installs what it needs and adds a desktop shortcut. After that the app opens in your browser in a few seconds, also without internet. Nothing is uploaded; the app only answers this computer.
 
-No scanner at hand? Drop the four files from [`examples/try-it`](examples/try-it) into the window and press **Build maps**.
+No scanner at hand? Press **New scan**, drop the four leaf scans from [`examples/try-it`](examples/try-it) into the window and press **Build maps**.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/app-dark.webp">
@@ -113,24 +113,38 @@ Both hold the same surface. Programs disagree on whether green means up or down,
 
 ## Examples
 
-Each picture shows the colour, the normal map and the relit result, left to right. Click one for its maps, free to use.
+Each subject shows its colour, its normal map and the relit result, left to right. Click a picture for its maps, free to use.
+
+Everything on the glass is scanned at once and comes out on one sheet:
 
 <table>
 <tr>
-<td width="25%" align="center"><a href="examples/autumn-leaf"><img src="examples/autumn-leaf/preview.webp" alt=""><br>Autumn leaf</a></td>
-<td width="25%" align="center"><a href="examples/red-petal"><img src="examples/red-petal/preview.webp" alt=""><br>Red petal</a></td>
-<td width="25%" align="center"><a href="examples/kiwi-leaf"><img src="examples/kiwi-leaf/preview.webp" alt=""><br>Kiwi leaf</a></td>
-<td width="25%" align="center"><a href="examples/yellow-petal"><img src="examples/yellow-petal/preview.webp" alt=""><br>Yellow petal</a></td>
+<td width="33%" align="center"><a href="examples/dry-leaves"><img src="examples/dry-leaves/preview.webp" alt="Seven dry leaves on one sheet"><br>Seven dry leaves</a></td>
+<td width="33%" align="center"><a href="examples/red-flower"><img src="examples/red-flower/preview.webp" alt="Three leaves and two red petals on one sheet"><br>Red flower, leaves and petals</a></td>
+<td width="33%" align="center"><a href="examples/yellow-flower"><img src="examples/yellow-flower/preview.webp" alt="Three leaves and three yellow petals on one sheet"><br>Yellow flower, leaves and petals</a></td>
 </tr>
+</table>
+
+Or one subject at a time:
+
+<table>
 <tr>
-<td width="25%" align="center"><a href="examples/dry-leaf"><img src="examples/dry-leaf/preview.webp" alt=""><br>Dry leaf</a></td>
 <td width="25%" align="center"><a href="examples/karalioki-leaf"><img src="examples/karalioki-leaf/preview.webp" alt=""><br>Karalioki leaf</a></td>
+<td width="25%" align="center"><a href="examples/kiwi-leaf"><img src="examples/kiwi-leaf/preview.webp" alt=""><br>Kiwi leaf</a></td>
 <td width="25%" align="center"><a href="examples/circuit-board"><img src="examples/circuit-board/preview.webp" alt=""><br>Circuit board</a></td>
-<td width="25%" align="center"><a href="examples/green-leaf"><img src="examples/green-leaf/preview.webp" alt=""><br>Green leaf</a></td>
+<td width="25%" align="center"><a href="examples/napkin"><img src="examples/napkin/preview.webp" alt=""><br>Paper napkin</a></td>
 </tr>
 </table>
 
 Sizes and height ranges are in the [examples folder](examples).
+
+### Try it with our scans
+
+The four raw scans of the karalioki leaf are in [`examples/try-it`](examples/try-it), at the full 1200 dpi. They build into maps of 3084 × 1905 px:
+
+<a href="examples/try-it"><img src="docs/assets/try-it.webp" alt="The karalioki leaf relit, and two close-ups of 12 mm of it, relit and as a normal map. Single cells between the veins are visible."></a>
+
+*The whole leaf, and 12 mm of it at full detail, relit and as a normal map.*
 
 ### A hard case: packing foam
 
@@ -157,9 +171,123 @@ The engine was rewritten from scratch. These normal maps come from the same scan
   <img src="docs/assets/compare-light.webp" alt="Three subjects, each with the normal map of the previous version and of this one, at the same place. The older maps are blotchy and speckled. The new ones are clean: every small vein of the karalioki leaf and the smooth bare board show.">
 </picture>
 
-*Karalioki leaf, autumn leaf, circuit board. The board shows the smallest difference: it is rigid, so it was easy to line up before too.*
+*Karalioki leaf, dry leaf, circuit board. The board shows the smallest difference: it is rigid, so it was easy to line up before too.*
 
-On a computed leaf whose true shape is known, normals were off by 15.6 degrees on average before, and by 0.5 now. [See that comparison](docs/how-it-works.md#compared-with-the-previous-version).
+On a computed leaf whose true shape is known, normals were off by 15.6 degrees on average before, and by 0.5 now:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/known-dark.webp">
+  <img src="docs/assets/known-light.webp" alt="A computed leaf surface. The true normal map, the previous version's result, which is speckled and broken up, and this version's result, which looks the same as the true one.">
+</picture>
+
+## How it works
+
+The lamp and the sensor sit side by side on the scanner's bar. That small gap is enough for the light to arrive at an angle, so a slope facing the lamp looks a little brighter than one facing away.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/scanner-dark.webp">
+  <img src="docs/assets/scanner-light.webp" alt="A scanner seen from the side, with a close-up of the moving bar. The lamp and the sensor sit side by side with a small gap between them. The lamp's light reaches the subject at an angle, while the sensor looks straight up.">
+</picture>
+
+Turning the subject moves the light around it, and comparing the scans separates the relief from the colour.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/turns-dark.webp">
+  <img src="docs/assets/turns-light.webp" alt="Four scans of a leaf. On the glass the leaf turns while the lamp stays below it. Seen from the leaf, the light comes from below, the right, above and the left, and different slopes light up each time.">
+</picture>
+
+This is what the light alone changes on a real leaf:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/difference-dark.webp">
+  <img src="docs/assets/difference-light.webp" alt="The same leaf four times, coloured by how much each scan differs from the average. With the light below, slopes facing down are brighter. With the light above, the same slopes are darker. Left and right are opposite in the same way.">
+</picture>
+
+*Each scan compared with the average of all four, strengthened to make it visible. Orange is brighter, blue is darker.*
+
+From there, every build goes through the same ten steps:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/stages-dark.webp">
+  <img src="docs/assets/stages-light.webp" alt="Ten stages shown on a leaf: find, pair, align, lamp, colour offset, solve, cut out, height, check, save.">
+</picture>
+
+### Finding the lamp
+
+Scanners have their lamp on different sides, and the wrong side turns every bump into a dent. So the side is measured from the scans.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/lamp-dark.webp">
+  <img src="docs/assets/lamp-light.webp" alt="Three steps. Of all lines through the leaf, only one gives a possible surface, with the lamp at one of its ends. The lid next to the leaf is darker on the side away from the lamp, which tells the end. The line is then turned a few degrees to where the light really comes from.">
+</picture>
+
+### Lining up the scans
+
+No two turns are exact, and soft subjects bend. The app finds the turn, the position and the bending of every scan.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/aligning-dark.webp">
+  <img src="docs/assets/aligning-light.webp" alt="Four stages. Find the turn by trying every angle. Shift all four scans into place together. Follow the bending on a flexible grid. Sample once, straight from the original pixels.">
+</picture>
+
+This is the difference it makes on a real leaf:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/align-dark.webp">
+  <img src="docs/assets/align-light.webp" alt="The four scans averaged, enlarged. After the rough match the veins are blurred. After fine alignment even the smallest cells of the leaf are sharp.">
+</picture>
+
+*All four scans on top of each other, about 9 mm wide. Any detail that is out of place turns to blur.*
+
+### Repairing glare and shadow
+
+At every point the four brightness values must follow one smooth wave. Where glare or shadow spoiled a scan, they do not fit. That scan is left out and the point is solved from the other three.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/repair-dark.webp">
+  <img src="docs/assets/repair-light.webp" alt="Four measurements that no wave can pass through. The first is too bright because of glare. Without it, a wave passes exactly through the other three.">
+</picture>
+
+On the normal map, wrong pixels are replaced with measured ones. Nothing is filled in from the neighbours.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/pixels-dark.webp">
+  <img src="docs/assets/pixels-light.webp" alt="A small piece of a normal map, pixel by pixel. Three pixels have wrong colours, then get the right ones from three scans, then the noise around them fades while the vein stays sharp.">
+</picture>
+
+A glossy leaf shows where this matters. About a fifth of this one was repaired, mostly on its shiny ridges and folds:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/coverage-dark.webp">
+  <img src="docs/assets/coverage-light.webp" alt="A glossy karalioki leaf, and the same leaf in grey with the repaired places marked in amber. They follow the fine veins and the folds.">
+</picture>
+
+### Cutting out the subject
+
+The shadow falls on a different side in every scan, so what the scans share is the subject alone.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/shadow-dark.webp">
+  <img src="docs/assets/shadow-light.webp" alt="A leaf with its shadow on the side away from the lamp. In four lined-up scans the shadow lies on four different sides. The final outline follows the leaf only.">
+</picture>
+
+The edge is placed to a fraction of a pixel, so even small subjects get a smooth outline.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/edge-dark.webp">
+  <img src="docs/assets/edge-light.webp" alt="A row of pixels at the edge of a leaf, three times. First every edge pixel is filled by how much leaf it holds. A yes-or-no choice turns that into a staircase. Following the partly filled pixels gives a smooth curve in the same place.">
+</picture>
+
+### From tilt to height
+
+The scans give the tilt of every point. Height comes from the one surface that fits all those tilts best.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/raise-dark.webp">
+  <img src="docs/assets/raise-light.webp" alt="Short lines showing the tilt of single points, the same lines joined into hills, and a round trip on the surface that goes up 3, up 1, down 2 and down 1, which ends 1 too high.">
+</picture>
+
+The maths, the colour correction and the roughness estimate are in [How LUMEN-PS works](docs/how-it-works.md).
 
 ## Is the result right?
 
@@ -205,24 +333,6 @@ What matters is the light. Thin CIS scanners, common in home printers, work beca
 Switch off automatic exposure and colour correction in the driver if it offers them, and use 600 or 1200 dpi. If your scanner only works with its own program, save the scans there and import the files.
 
 So far it has been tried on a real HP LaserJet M1130/M1132. Other makes have only been simulated, so reports are welcome.
-
-## How it works
-
-The lamp and the sensor sit side by side on the scanner's bar. That small gap is enough for the light to arrive at an angle, so a slope facing the lamp looks a little brighter than one facing away.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/scanner-dark.webp">
-  <img src="docs/assets/scanner-light.webp" alt="A scanner seen from the side, with a close-up of the moving bar. The lamp and the sensor sit side by side with a small gap between them. The lamp's light reaches the subject at an angle, while the sensor looks straight up.">
-</picture>
-
-Turning the subject moves the light around it, and comparing the scans separates the relief from the colour.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/turns-dark.webp">
-  <img src="docs/assets/turns-light.webp" alt="Four scans of a leaf. On the glass the leaf turns while the lamp stays below it. Seen from the leaf, the light comes from below, the right, above and the left, and different slopes light up each time.">
-</picture>
-
-Finding the lamp, lining the scans up, repairing glare and the maths are in [How LUMEN-PS works](docs/how-it-works.md).
 
 ## Without the app
 

@@ -39,7 +39,7 @@ Follow one point through the four scans and its brightness rises and falls as th
   <img src="assets/wave-light.webp" alt="Brightness against light direction for one point. Four measured dots lie on a smooth wave, brightest with the light at the top and darkest with it at the bottom. A dashed line halfway marks the real colour.">
 </picture>
 
-*Four real measurements from one point on the autumn leaf in the [examples](../examples), and the wave fitted to them.*
+*Four real measurements from one point on a [dry leaf](../examples/dry-leaves), and the wave fitted to them.*
 
 ```
 I = c + a cos(az) + b sin(az)
@@ -112,6 +112,13 @@ The shadow must not end up in the outline. It gives itself away: once the scans 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/shadow-dark.webp">
   <img src="assets/shadow-light.webp" alt="A leaf with its shadow on the side away from the lamp. In four lined-up scans the shadow lies on four different sides. The final outline follows the leaf only.">
+</picture>
+
+The edge itself rarely runs along the pixel grid, so many pixels are part subject and part lid. How much of each is measured from its brightness, and the outline is placed to a fraction of a pixel. It is then evened out over about 0.05 mm, which removes scanner noise. Hairs and tips too thin for that keep their own edge.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/edge-dark.webp">
+  <img src="assets/edge-light.webp" alt="A row of pixels at the edge of a leaf, three times. First every edge pixel is filled by how much leaf it holds. A yes-or-no choice turns that into a staircase. Following the partly filled pixels gives a smooth curve in the same place.">
 </picture>
 
 ## Aligning without erasing the relief

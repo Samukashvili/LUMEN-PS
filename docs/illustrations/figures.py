@@ -27,7 +27,7 @@ BROWSERS = ["C:/Program Files/Google/Chrome/Application/chrome.exe",
 FIGURES = {"place": (400, 300), "turn": (400, 300), "build": (400, 300), "light": (840, 356), "turns": (840, 506),
            "wave": (840, 262), "align": (840, 312), "normal": (840, 270),
            "scanner": (840, 396), "shading": (840, 292), "aligning": (840, 230), "repair": (840, 238), "pixels": (840, 252),
-           "stages": (840, 372), "scan": (840, 238), "mistakes": (840, 200), "shadow": (840, 238), "lamp": (840, 238), "eight": (840, 334), "outvoted": (840, 250), "colours": (840, 238),
+           "stages": (840, 372), "scan": (840, 238), "mistakes": (840, 200), "shadow": (840, 238), "edge": (840, 252), "lamp": (840, 238), "eight": (840, 334), "outvoted": (840, 250), "colours": (840, 238),
            "raise": (840, 238), "check": (840, 238), "rough": (840, 238), "several": (840, 326), "difference": (840, 514), "coverage": (840, 314), "compare": (840, 652), "known": (840, 276)}
 POINT = (387, 1759)                                        # row, column on the autumn leaf
 GREY = 0.19
