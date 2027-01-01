@@ -177,13 +177,11 @@ def import_scan(sid: str, role: str, file: UploadFile = File(...)):
         Path(name).unlink(missing_ok=True)
         file.file.close()
     from .checkup import check_scan, recheck
-    ref = None
-    if role != "k0" and m["scans"]["k0"]:
-        ref = (lib.scan_path(sid, "k0"), m["capture_dpis"].get("k0") or dpi)
-    check = check_scan(temp, dpi, ref, m["scan_count"])
+    ref, rest, scans = lib.comparisons(m, role)
+    check = check_scan(temp, dpi, ref, scans)
     if how == "session setting":
         check["messages"].append(f"The file does not say its resolution, so {dpi} dpi was assumed.")
-    others = recheck(lib.other_scans(m), (temp, dpi), m["scan_count"]) if role == "k0" else None
+    others = recheck(rest, (temp, dpi), scans)
     return _view(lib.store_scan(sid, role, temp, dpi=dpi, source="imported", check=check, others=others))
 
 
@@ -230,7 +228,7 @@ def preview(path: Path, size: int, sid: str):
     size = max(64, min(int(size), 4096))
     st = path.stat()
     key = hashlib.sha1(f"{path}|{st.st_mtime_ns}|{st.st_size}|{size}".encode()).hexdigest()[:20]
-    lossless = path.stem.startswith(("normal", "alpha", "height", "rough")) or "rgba" in path.stem
+    lossless = path.stem.startswith(("normal", "alpha", "height", "rough", "backlit")) or "rgba" in path.stem
     ext = ".png" if lossless else ".jpg"
     cached = lib.folder(sid) / "cache" / (key + ext)
     if not cached.exists():

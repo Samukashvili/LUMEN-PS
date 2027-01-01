@@ -176,10 +176,7 @@ def scan_task(events, folder, role, dpi, auto_area, reference, others, scans):
 def start_scan(sid, role):
     m = lib.load(sid)
     lib.check_slot(m, role)
-    ref = None
-    if role != "k0" and m["scans"]["k0"]:
-        ref = (str(lib.scan_path(sid, "k0")), m["capture_dpis"].get("k0") or 1200)
-    others = lib.other_scans(m) if role == "k0" else {}
+    ref, others, scans = lib.comparisons(m, role)
     folder = lib.folder(sid) / "scans"
     folder.mkdir(parents=True, exist_ok=True)
 
@@ -188,17 +185,17 @@ def start_scan(sid, role):
                        others=r["others"], scanner=r["scanner"])
     return start(sid, "scan", scan_task,
                  (str(folder), role, m["capture"]["dpi"], m["capture"]["auto_area"], ref, others,
-                  m["scan_count"]), finish, role)
+                  scans), finish, role)
 
 
 # ---- process --------------------------------------------------------------- #
-def process_task(events, paths, dpis, part, options, copy_to, usual_lamp):
+def process_task(events, paths, dpis, part, options, copy_to, usual_lamp, double_sided=False):
     from .config import Options
     from .pipeline import run_pipeline
     summary = run_pipeline(paths, part, Options.from_dict(options), dpis,
                            log=lambda s: events.put(("log", s)),
                            progress=lambda f, s: events.put(("progress", (f, s))),
-                           usual_lamp=usual_lamp)
+                           usual_lamp=usual_lamp, double_sided=double_sided)
     if copy_to:
         try:
             _forget_copy(Path(copy_to))
@@ -248,8 +245,8 @@ def start_processing(sid):
         os.replace(part, out)
         shutil.rmtree(old, ignore_errors=True)
         lib.set_result(sid, summary)
-    return start(sid, "process", process_task, (paths, dpis, str(part), m["options"], copy_to, lib.usual_lamp(m)),
-                 finish)
+    return start(sid, "process", process_task,
+                 (paths, dpis, str(part), m["options"], copy_to, lib.usual_lamp(m), m["double_sided"]), finish)
 
 
 def _fallback_dpi(path):

@@ -17,6 +17,17 @@
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
+    <g id="leaf-half">
+      <path d="M50 2L46 10L45 8L42 16L41 14L38 22L37 20L35 28L33 26L32 34L30 32L29 40L27 39L27 47L25 46L26 54L24 53L26 61L24 60Q27 74 39 80Q44 82 50 81Z"/>
+      <path fill="none" stroke="#e1ee98" stroke-opacity=".58" stroke-width="1.15"
+            d="M50 25L43 17M50 36L38 23M50 47L33 31M50 58L29 41M50 68L28 52M50 77L30 63"/>
+    </g>
+    <g id="i-leaf" transform="rotate(-90 50 50)">
+      <path d="M50 77Q49 89 56 97" fill="none" stroke="#91a854" stroke-width="2.6" stroke-linecap="round"/>
+      <use href="#leaf-half" fill="#79b445"/>
+      <use href="#leaf-half" fill="#509537" transform="translate(100 0) scale(-1 1)"/>
+      <path fill="#ccd980" d="M50 8L51.4 81H48.6Z"/>
+    </g>
     <g id="i-plus"><path d="M12 5v14M5 12h14"/></g>
     <g id="i-search"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></g>
     <g id="i-back"><path d="m14 6-6 6 6 6"/></g>

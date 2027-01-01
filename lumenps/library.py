@@ -49,6 +49,23 @@ def roles(m):
     return ROLES[:m["scan_count"]]
 
 
+def face_roles(m, role):
+    """Only compare angles within one face, even when importing out of order."""
+    if m["double_sided"]:
+        return ROLES[:4] if role in ROLES[:4] else ROLES[4:]
+    return roles(m)
+
+
+def comparisons(m, role):
+    group = face_roles(m, role)
+    def source(r):
+        return str(scan_path(m["id"], r)), m["capture_dpis"].get(r) or 1200
+    first = group[0]
+    if role == first:
+        return None, {r: source(r) for r in group[1:] if m["scans"][r]}, len(group)
+    return source(first) if m["scans"][first] else None, {}, len(group)
+
+
 def check_slot(m, role):
     if role not in roles(m):
         raise LumenError("Unknown scan slot.")
@@ -74,6 +91,7 @@ def _upgrade(m):
     """Read sessions written by older versions without rewriting them on disk."""
     scans = m.get("scans") or {}
     m.setdefault("name", m.get("id", "Untitled"))
+    m.setdefault("double_sided", False)
     if m.get("scan_count") not in COUNTS:
         m["scan_count"] = 4
     m["scans"] = {r: bool(scans.get(r)) and scan_path(m["id"], r).exists() for r in roles(m)}
@@ -166,12 +184,20 @@ def update(sid, patch):
             if not 50 <= dpi <= 9600:
                 raise LumenError("Choose a valid resolution.")
             m["capture"] = dict(dpi=dpi, auto_area=bool(c.get("auto_area", m["capture"]["auto_area"])))
-        if "scan_count" in patch and patch["scan_count"] != m["scan_count"]:
-            n = patch["scan_count"]
-            if n not in COUNTS or isinstance(n, bool):
-                raise LumenError("Choose 4 or 8 scans.")
-            if any(m["scans"][r] for r in roles(m)[n:]):
-                raise LumenError("Remove scans 5 to 8 first, then switch back to four.")
+        both = patch.get("double_sided", m["double_sided"])
+        if not isinstance(both, bool):
+            raise LumenError("Double-sided scanning must be on or off.")
+        changed = both != m["double_sided"]
+        default_count = (8 if both else 4) if changed else m["scan_count"]
+        n = patch.get("scan_count", default_count)
+        if type(n) is not int or n not in COUNTS:
+            raise LumenError("Choose 4 or 8 scans.")
+        if both and n != 8:
+            raise LumenError("Double-sided scanning takes four scans per side.")
+        if changed or n != m["scan_count"]:
+            if any(m["scans"][r] for r in roles(m)[4:]):
+                raise LumenError("Remove scans 5 to 8 first, then change the scanning mode.")
+            m["double_sided"] = both
             m["scan_count"] = n
             for c in m["checks"].values():                 # what counts as the same angle has changed
                 if c and (c.get("same") or any(t.startswith("Same angle") for t in c.get("versus", []))):
@@ -193,7 +219,7 @@ def store_scan(sid, role, temp, *, dpi, area=None, source="scanner", check=None,
                scanner=None):
     """Swap a finished scan into place.  The old one survives until this moment.
 
-    ``others`` updates the checks of the remaining scans when scan 1 has changed.
+    ``others`` updates the checks when the first scan of a side has changed.
     """
     dest = scan_path(sid, role)
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -221,20 +247,15 @@ def keep_scan(sid, role):
         if not m["scans"][role]:
             raise LumenError("That scan is not there yet.")
         c = m["checks"].get(role) or {}
-        turns = [0.0 if r == "k0" else (m["checks"].get(r) or {}).get("turn")
-                 for r in roles(m) if r != role and m["scans"][r]]
-        near, mine = (45 if m["scan_count"] == 4 else 20), c.get("turn")
+        group = face_roles(m, role)
+        turns = [0.0 if r == group[0] else (m["checks"].get(r) or {}).get("turn")
+                 for r in group if r != role and m["scans"][r]]
+        near, mine = (45 if len(group) == 4 else 20), c.get("turn")
         if mine is not None and any(t is not None and abs((mine - t + 180) % 360 - 180) < near for t in turns):
             mine = None                                    # the measured angle was the mistake
         m["checks"][role] = {**c, "ok": True, "turn": mine, "same": False, "over": False,
                              "versus": [], "messages": [], "accepted": True}
         return save(m)
-
-
-def other_scans(m):
-    """{role: (path, dpi)} of all scans after the first, for comparing them with a new scan 1."""
-    return {r: (str(scan_path(m["id"], r)), m["capture_dpis"].get(r) or 1200)
-            for r in roles(m)[1:] if m["scans"][r]}
 
 
 def remove_scan(sid, role):
@@ -245,8 +266,10 @@ def remove_scan(sid, role):
         m["scans"][role] = False
         for key in ("capture_dpis", "capture_rois", "capture_sources", "checks"):
             (m.get(key) or {}).pop(role, None)
-        if role == "k0":                                   # nothing left to compare the others with
-            for c in m["checks"].values():
+        group = face_roles(m, role)
+        if role == group[0]:
+            for r in group[1:]:
+                c = m["checks"].get(r)
                 if c:
                     c.update(ok=True, turn=None, sure=False, same=False, over=False, versus=[])
         m["result"] = None

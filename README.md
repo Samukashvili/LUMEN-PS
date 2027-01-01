@@ -72,6 +72,24 @@ Four scans are enough for most subjects. For shiny or bumpy ones, set **Number o
 
 You can also start with four and switch to eight afterwards. The app keeps your scans and asks for the four angles in between.
 
+### Both sides of a leaf
+
+Turn on **Double-sided scan** under **Scanning** before building the maps. You can do this after the first four scans. Use one leaf and keep the same resolution throughout.
+
+1. Place the front against the glass. Follow the leaf pictures for four scans, turning a quarter turn each time.
+2. Flip the leaf over and keep the back against the glass for four more scans. Either side can start at any angle. Aim for a quarter turn between scans on each side.
+3. Press **Build maps** once. Switch between **Front** and **Back** in Maps to check the veins at the same zoom.
+
+Use **Import front** and **Import back** to load the two sets in either order. You can also drop files onto the matching row. To import all eight together, number the front files 1–4 and the back files 5–8. The app sorts each batch by filename and leaves the slot open if a file fails. Leave the back images as scanned.
+
+The `front/` and `back/` folders contain separate maps with identical dimensions and cut-outs. Use the same UVs for both. The app mirrors and aligns the back and adjusts its normal directions. **Outline overlap** measures how well the two outlines fit before they share a cut-out. A symmetric leaf can fit more than one way, and bending can move individual veins. Check the tip, stem and main veins before using the material.
+
+### Estimated leaf backlight
+
+Enable **Leaf backlight (SSS)** under **Files** for either scanning mode. Use `backlit.png` as a linear, non-colour mask for transmission or subsurface weight. Light areas pass more light and dark veins pass less. Invert it inside the cut-out if your shader expects white for thick areas.
+
+The estimate looks for fine veins and wider midribs in both colour and surface relief. Printed markings, folds and shadows can look like veins. A reflected-light scan does not measure physical thickness or scattering distance.
+
 ### From files
 
 Already have scans? Drop the four or eight image files into the window. PNG or TIFF is best. JPEG works, but its compression shows up as fake texture.
@@ -93,6 +111,7 @@ Already have scans? Drop the four or eight image files into the window. PNG or T
 | <img src="docs/assets/icons/normal.svg" width="24" align="absmiddle" alt="">&nbsp;&nbsp;Normal | `normal_gl.png`<br>`normal_dx.png` | Which way each point faces, 16-bit. Two versions, see below. |
 | <img src="docs/assets/icons/height.svg" width="24" align="absmiddle" alt="">&nbsp;&nbsp;Height | `height.png`<br>`height_mm.tif` | Height, 16-bit with white closest to you, and in millimetres as 32-bit. |
 | <img src="docs/assets/icons/roughness.svg" width="24" align="absmiddle" alt="">&nbsp;&nbsp;Roughness | `roughness.png` | An estimate: your base value plus very fine relief. |
+| Backlit (optional) | `backlit.png` | Estimated leaf transmission, 16-bit grayscale. |
 | <img src="docs/assets/icons/cutout.svg" width="24" align="absmiddle" alt="">&nbsp;&nbsp;Cut-out | `alpha.png`<br>`*_rgba.png` | The outline, and copies with the background removed. |
 | <img src="docs/assets/icons/report.svg" width="24" align="absmiddle" alt="">&nbsp;&nbsp;Report | `report.txt`<br>`result.json`<br>`checks/` | How well the scans lined up, and where glare or shadow was repaired. |
 | <img src="docs/assets/icons/sheet.svg" width="24" align="absmiddle" alt="">&nbsp;&nbsp;Sheet | `subject_01/`<br>`atlas/` | With several subjects on the glass: a folder for each, and one square sheet with all of them at the same scale. Leave at least 5 mm between them. |
@@ -341,6 +360,12 @@ So far it has been tried on a real HP LaserJet M1130/M1132. Other makes have onl
 ```
 
 Give it four files a quarter turn apart or eight an eighth apart, in any order. Every setting in the app is also an option here. Add `--help` to list them.
+
+For both sides, put the four front files first. The backlight option also works on its own.
+
+```powershell
+.venv\Scripts\python -m lumenps build f1.png f2.png f3.png f4.png b1.png b2.png b3.png b4.png --double-sided --backlit --dpi 1200 -o leaf
+```
 
 ## Development
 

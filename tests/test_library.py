@@ -150,6 +150,26 @@ def test_eight_scans_are_optional_and_nothing_is_dropped_silently(store):
         lib.remove_scan(m["id"], "k4")
 
 
+def test_sides_use_separate_references_for_scanner_jobs(store, monkeypatch):
+    m = filled()
+    sid = m["id"]
+    for patch in ({"double_sided": 1}, {"double_sided": True, "scan_count": 4}):
+        with pytest.raises(LumenError):
+            lib.update(sid, patch)
+    assert lib.update(sid, {"double_sided": True})["scan_count"] == 8
+    assert lib.update(sid, {"double_sided": False})["scan_count"] == 4
+    lib.update(sid, {"double_sided": True})
+    monkeypatch.setattr(jobs, "start", lambda sid, kind, task, args, finish, role: args[-3:])
+    assert jobs.start_scan(sid, "k4") == (None, {}, 4)
+    lib.store_scan(sid, "k4", _temp(sid, "k4"), dpi=600)
+    assert jobs.start_scan(sid, "k6") == ((str(lib.scan_path(sid, "k4")), 600), {}, 4)
+    lib.store_scan(sid, "k6", _temp(sid, "k6"), dpi=600)
+    assert set(jobs.start_scan(sid, "k4")[1]) == {"k6"}
+    assert set(jobs.start_scan(sid, "k0")[1]) == {"k1", "k2", "k3"}
+    with pytest.raises(LumenError, match="Remove scans"):
+        lib.update(sid, {"double_sided": False, "scan_count": 8})
+
+
 def test_the_usual_lamp_side_comes_from_sure_results_of_the_same_scanner(store):
     def built(name, source="scanner", **lamp):
         m = filled(name)

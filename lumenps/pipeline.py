@@ -16,12 +16,14 @@ from .color import LUMA, LUT8, LUT16, luminance, srgb_encode
 from .config import Options
 from .errors import LumenError
 from .export import bleed, save, write_maps
+from .foliage import backlight
 from .height import best_plane, integrate, slopes_from_height
 from .parallel import each
 from .registration import (DETAIL_DPI, Warp, _apart, _resize, likely_turns, recognise, map_points,
                            place_by_detail, register,
                            rigid_search, sample_map, turned_over)
 from .segment import analyse
+from .sides import FacePair
 from .solve import design, limit_slopes, solve, slopes_to_normal
 from .verify import alignment_check, integrability
 
@@ -98,7 +100,10 @@ class Aligned:
 
 class Pipeline:
     def __init__(self, paths, out_dir, options: Options | None = None, dpis=None,
-                 log=None, progress=None, check=None, usual_lamp=None):
+                 log=None, progress=None, check=None, usual_lamp=None, pair=None):
+        self.pair = pair
+        # Messages use the same slot numbers as the capture screen.
+        self.first_scan = 5 if pair and pair.alpha is not None else 1
         self.paths = [Path(p) for p in paths]
         self.n = len(self.paths)
         if self.n not in COUNTS:
@@ -138,7 +143,8 @@ class Pipeline:
             for j in range(i):
                 if self.images[i].shape == self.images[j].shape and \
                         np.array_equal(self.images[i][::16, ::16], self.images[j][::16, ::16]):
-                    self.warn(f"Scans {j + 1} and {i + 1} are the same image, so one of them adds nothing.")
+                    self.warn(f"Scans {j + self.first_scan} and {i + self.first_scan} are the same image, "
+                              "so one of them adds nothing.")
         # A sharp scan beside a soft one would turn printed detail into relief.
         low = min(self.dpis)
         if max(self.dpis) > 1.05 * low:
@@ -156,7 +162,7 @@ class Pipeline:
             self.info.append(a)
         for i, a in enumerate(self.info):
             if a.count == 0:
-                raise LumenError(f"Nothing was found on the glass in scan {i + 1}.")
+                raise LumenError(f"Nothing was found on the glass in scan {i + self.first_scan}.")
         # A lid resting on the glass is white, and doubles as the reference for uneven light.
         # One held up by a thick subject is dark and fades across the glass, which would turn
         # into false slopes and burnt-out colour.  The scanner's own white is right then.
@@ -175,6 +181,8 @@ class Pipeline:
                       "Relief cannot be measured there.")
         self.stage(0.12, "Matching subjects between scans")
         subjects = self.match_subjects()
+        if self.pair and len(subjects) != 1:
+            raise LumenError("Scan one leaf at a time in double-sided mode.")
         self.log(f"{len(subjects)} subject{'s' if len(subjects) != 1 else ''} found")
         self.color_shift = None
         self.done_after = False                              # set for the last subject
@@ -208,9 +216,9 @@ class Pipeline:
             version=__version__, created=time.strftime("%Y-%m-%dT%H:%M:%S"),
             seconds=round(time.time() - t0, 1), options=self.opt.to_dict(), scans=self.n, lamp=self.lamp,
             warnings=self.warnings, subjects=results, atlas=atlas)
-        (self.out / "result.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
-        (self.out / "report.txt").write_text(report_text(summary), encoding="utf-8")
-        self.stage(1.0, "Finished")
+        if not self.pair:
+            _write_summary(self.out, summary)
+            self.stage(1.0, "Finished")
         return summary
 
     def attempt(self, i, subjects, start, work):
@@ -227,7 +235,7 @@ class Pipeline:
                     f"The items sit too close together in scan {self.merged} to tell apart. "
                     "Leave at least 5 mm between them, or set Subjects to Single if it is "
                     "one piece.") from None
-            cut = [str(k) for k, p in enumerate(places, 1) if p.cut]
+            cut = [str(k) for k, p in enumerate(places, self.first_scan) if p.cut]
             if cut:
                 e = LumenError(
                     f"Scan {', '.join(cut)} cuts off part of the subject, so the "
@@ -266,7 +274,7 @@ class Pipeline:
         counts = [a.count for a in self.info]
         self.merged = None
         if min(counts) == 1 and max(counts) > 1:
-            self.merged = counts.index(1) + 1
+            self.merged = counts.index(1) + self.first_scan
             for a in self.info:
                 a.labels = (a.labels > 0).astype(np.int32)
                 a.count = 1
@@ -322,8 +330,8 @@ class Pipeline:
                        int(min(w, (x1 + pad) * a.ds)), int(min(h, (y1 + pad) * a.ds)))
                 edge = x0 == 0 or y0 == 0 or x1 >= it["mask"].shape[1] or y1 >= it["mask"].shape[0]
                 if edge:
-                    self.warn(f"The subject touches the edge of scan {k + 1}; "
-                              "anything outside the scan is lost.")
+                    self.warn(f"The subject touches the edge of scan {k + self.first_scan}. "
+                              "Anything outside the scan is lost.")
                 places.append(Placement(box, it["mask"], edge))
             out.append(places)
         # reading order: top to bottom in rows, left to right
@@ -606,16 +614,28 @@ class Pipeline:
         n[..., 2] = np.where(np.abs(n).sum(-1) == 0, 1, n[..., 2])
         alb = crop(alb, None)
         alpha, z_mm = crop(alpha), crop(z_mm)
-        stage(0.86, "Saving the maps")
-        files, meta = write_maps(out, normal=n, albedo=alb, alpha=alpha, height_mm=z_mm,
-                                 roughness=crop(rough, opt.roughness), cutout=opt.cutout)
+        maps = dict(normal=n, albedo=alb, alpha=alpha, height_mm=z_mm,
+                    roughness=crop(rough, opt.roughness), misfit=crop(misfit), fixed=crop(fixed))
+        del n, alb, alpha, z_mm, rough, misfit, fixed
+        if opt.backlit:
+            # Measure each face against its own outline. The shared cut-out
+            # can otherwise expose a height step along the back's edge.
+            stage(0.82, "Estimating leaf backlight")
+            maps["backlit"] = backlight(maps["albedo"], maps["height_mm"], maps["alpha"], odpi)
+        if self.pair:
+            stage(0.84, "Matching the two sides" if self.pair.alpha is not None else "Keeping the front outline")
+            self.pair.align(maps, odpi, opt.elastic, self.warn)
+            odpi = self.pair.dpi
+        alpha = maps["alpha"]
+        stage(0.92, "Saving the maps")
+        misfit, fixed = maps.pop("misfit"), maps.pop("fixed")
+        files, meta = write_maps(out, **maps, cutout=opt.cutout)
         inside_c = alpha > 0.5
-        misfit, fixed = crop(misfit), crop(fixed)
         self.write_checks(out / "checks", misfit, fixed, inside_c)
         mf = misfit[inside_c][::11]
         res = dict(
             folder="" if out == self.out else out.name, files=files,
-            width=int(n.shape[1]), height=int(n.shape[0]), dpi=round(odpi, 1),
+            width=int(alpha.shape[1]), height=int(alpha.shape[0]), dpi=round(odpi, 1),
             size_mm=[round(np.ptp(xs) * 25.4 / odpi, 1), round(np.ptp(ys) * 25.4 / odpi, 1)],
             turns=[round(-t, 2) for t in thetas], alignment=self.check_px(a.check, wdpi, dpi),
             bend_px=[round(float(w.max_displacement()) * dpi / wdpi, 1) for w in warps],
@@ -646,7 +666,8 @@ class Pipeline:
                         turn = sure[j]["rotation"] + got["rotation"]
                         sure[k] = dict(rotation=float((turn + 180) % 360 - 180), affine=np.hstack(
                             [A[:, :2] @ B[:, :2], (A[:, :2] @ B[:, 2] + A[:, 2])[:, None]]))
-                        self.log(f"  Scan {k + 1} recognised by its detail, turned {sure[k]['rotation']:.0f} degrees")
+                        self.log(f"  Scan {k + self.first_scan} recognised by its detail, "
+                                 f"turned {sure[k]['rotation']:.0f} degrees")
                         break
         return sure
 
@@ -669,14 +690,15 @@ class Pipeline:
                     placed[k] = got
         slid = {k: away(k, res, placed) for k in placed}
         self.log("  Distance from the matching detail: " + (", ".join(
-            f"scan {k + 1} {d * 25.4 / wdpi:.2f} mm" for k, d in slid.items()) or "not known"))
+            f"scan {k + self.first_scan} {d * 25.4 / wdpi:.2f} mm" for k, d in slid.items()) or "not known"))
         if not slid or max(slid.values()) < far:
             return res
         self.log("  Too far, so the scans are lined up from their detail instead")
         again = refine([placed[k][0] if k in placed else a for k, a in enumerate(init)],
                        start=g, strain=0.012, settle=16)
         slid = {k: away(k, again, placed) for k in placed}
-        self.log("  Distance now: " + ", ".join(f"scan {k + 1} {d * 25.4 / wdpi:.2f} mm" for k, d in slid.items()))
+        self.log("  Distance now: " + ", ".join(
+            f"scan {k + self.first_scan} {d * 25.4 / wdpi:.2f} mm" for k, d in slid.items()))
         return again
 
     def align(self, I, M, az_lamp, wdpi, stage):
@@ -695,13 +717,15 @@ class Pipeline:
         doubt = [k for k in turned_over(*small) if k not in turns and (k or not turns)] if len(sure) < n else []
         if doubt:
             many = len(doubt) > 1
-            self.warn(f"Scan{'s' if many else ''} {' and '.join(str(k + 1) for k in doubt)} may show the other "
-                      f"side of the subject. If so, scan {'them' if many else 'it'} again with the same side "
+            numbers = " and ".join(str(k + self.first_scan) for k in doubt)
+            message = f"Scan{'s' if many else ''} {numbers} may show the other side of the subject."
+            self.warn(f"{message} If so, scan {'them' if many else 'it'} again with the same side "
                       "down, because the relief will be wrong.")
         for i, s in enumerate(search):
             for j, o in enumerate(search[:i]):
                 if _apart(s["rotation"], o["rotation"]) < near:
-                    self.warn(f"Scans {j + 1} and {i + 1} seem to show the subject at the same angle. "
+                    self.warn(f"Scans {j + self.first_scan} and {i + self.first_scan} "
+                              "seem to show the subject at the same angle. "
                               "The maps come out better when each scan has its own.")
         if np.linalg.cond(design([s["rotation"] for s in search])) > 6:
             raise LumenError("The scans seem to show fewer than three different angles, too few to tell relief "
@@ -713,7 +737,7 @@ class Pipeline:
             R = a[:, :2]
             a[:, 2] = (a[:, 2] + 0.5 - R @ [0.5, 0.5]) / g - 0.5 + R @ [0.5, 0.5]
             init.append(a)
-        weak = [i + 1 for i, s in enumerate(search) if s["score"] < 0.45 and i not in sure]
+        weak = [i + self.first_scan for i, s in enumerate(search) if s["score"] < 0.45 and i not in sure]
         cell = max(24.0, 1.0 / 25.4 * wdpi)
         done = [0]
 
@@ -737,7 +761,7 @@ class Pipeline:
         if valid.sum() < 0.6 * M[0].sum():
             raise LumenError(f"The scans could not be lined up. Make sure {self.all} show the same "
                              f"subject, each turned {'a' if n == 4 else 'an'} {self.turn} from the last."
-                             + (f" Scan {doubt[0] + 1} may show the other side." if doubt else ""))
+                             + (f" Scan {doubt[0] + self.first_scan} may show the other side." if doubt else ""))
         gains = np.ones(n)
         for _ in range(4):
             C = np.maximum((S / gains[:, None, None]).mean(0), 4e-3)
@@ -760,7 +784,7 @@ class Pipeline:
             self.warn(f"Scan {', '.join(map(str, weak))} matches the first scan poorly. "
                       "Check that it shows the same subject.")
         if doubt:
-            check["doubt"] = f"Scan {' and '.join(str(k + 1) for k in doubt)} may show the other side of the subject."
+            check["doubt"] = message
         # Reversed scan order is fine; tell the solver the measured angles.
         return Aligned(self.places, self.ratio, wdpi, res.warps, res.thetas, gains, search,
                        I[0].shape, check, agreed), S, valid
@@ -1037,9 +1061,14 @@ def report_text(s):
              f"Lamp side: {s['lamp']['side']} ({s['lamp']['mode']}, confidence {s['lamp']['confidence']:.0%}), "
              f"skew {s['lamp']['skew']:+.1f} deg",
              f"Time: {s['seconds']} s", ""]
+    if s.get("double_sided"):
+        lines += [f"Front/back outline overlap before sharing the cut-out: {s['pair']['outline_iou']:.2%}", ""]
+    if s["options"].get("backlit"):
+        lines += ["Backlit is an estimated transmission mask. White lets more light through.", ""]
     for r in s["subjects"]:
-        i, a = int(r["folder"][-2:] or 1), r["alignment"]    # numbered like its folder
-        lines += [f"Subject {i}: {r['size_mm'][0]} x {r['size_mm'][1]} mm, "
+        a = r["alignment"]
+        label = r["side"].title() if "side" in r else f"Subject {int(r['folder'][-2:] or 1)}"
+        lines += [f"{label}: {r['size_mm'][0]} x {r['size_mm'][1]} mm, "
                   f"{r['width']} x {r['height']} px at {r['dpi']:.0f} dpi",
                   f"  Quality: {r['quality']}. {r['quality_note']}",
                   f"  Measured turns: {', '.join(f'{t:.2f}' for t in r['turns'])} deg clockwise",
@@ -1053,5 +1082,41 @@ def report_text(s):
     return "\n".join(lines) + "\n"
 
 
-def run_pipeline(paths, out_dir, options=None, dpis=None, **kw):
-    return Pipeline(paths, out_dir, options, dpis, **kw).run()
+def _write_summary(out, summary):
+    (out / "result.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    (out / "report.txt").write_text(report_text(summary), encoding="utf-8")
+
+
+def run_pipeline(paths, out_dir, options=None, dpis=None, *, double_sided=False, progress=None, **kw):
+    if not double_sided:
+        return Pipeline(paths, out_dir, options, dpis, progress=progress, **kw).run()
+    if len(paths) != 8:
+        raise LumenError("Give four front scans followed by four back scans.")
+    start = time.time()
+    pair, out = FacePair(), Path(out_dir)
+    sides, warnings = [], []
+    for i, side in enumerate(("front", "back")):
+        group = slice(4 * i, 4 * i + 4)
+
+        def step(f, text):
+            if progress:
+                progress((i + f) / 2, f"{side.title()}: {text}")
+
+        try:
+            summary = Pipeline(paths[group], out / side, options, dpis[group] if dpis else None,
+                               progress=step, pair=pair, **kw).run()
+        except LumenError as e:
+            raise LumenError(f"{side.title()} side: {e}") from None
+        warnings.extend(f"{side.title()}: {w}" for w in summary["warnings"])
+        sides.append(dict(summary["subjects"][0], folder=side, side=side, lamp=summary["lamp"]))
+        if i == 0 and summary["lamp"]["mode"] == "auto" and summary["lamp"]["confidence"] >= .6:
+            kw["usual_lamp"] = summary["lamp"]["side"]
+    sides[1]["size_mm"] = sides[0]["size_mm"]
+    if sides[0]["lamp"]["side"] != sides[1]["lamp"]["side"]:
+        warnings.append("The lamp readings disagree. Check both faces for inverted relief and set Lamp side.")
+    summary.update(scans=8, double_sided=True, subjects=sides, pair=pair.stats, warnings=warnings,
+                   lamp=sides[0]["lamp"], seconds=round(time.time() - start, 1))
+    _write_summary(out, summary)
+    if progress:
+        progress(1., "Finished")
+    return summary

@@ -47,7 +47,7 @@ def _match(first, second, size):
 
 
 def _same_angle(sure):
-    return f"{'Looks like' if sure else 'Might be'} the same angle as scan 1."
+    return f"{'Looks like' if sure else 'Might be'} the same angle as the first scan of this side."
 
 
 def check_scan(path, dpi, reference=None, scans=4):
@@ -98,7 +98,7 @@ def _compare(r, a, scans):
     elif clear and abs(turn) < APART[scans]:
         out.update(ok=False, same=True, versus=[_same_angle(sure)])
     elif not sure and score < 0.35:
-        out["versus"].append("Not sure this is the subject from scan 1.")
+        out["versus"].append("Not sure this is the subject from the first scan of this side.")
     return out
 
 
@@ -106,7 +106,7 @@ def _compare_items(r, a, out, scans):
     """Several items may each have been turned where they lay, so judge them one by one."""
     from scipy.optimize import linear_sum_assignment
     if a.count != r.count:
-        out["versus"].append(f"Scan 1 shows {r.count} items, this one {a.count}. "
+        out["versus"].append(f"The first scan of this side shows {r.count} items, this one {a.count}. "
                              "Items missing from any scan are skipped.")
     one = [_thumb(r, i) for i in range(1, r.count + 1)]
     two = [_thumb(a, i) for i in range(1, a.count + 1)]
@@ -118,7 +118,7 @@ def _compare_items(r, a, out, scans):
         score[i, j], turn[i, j] = sc, t
     sure = [(i, j) for i, j in zip(*linear_sum_assignment(-score)) if score[i, j] > 0.4]
     if not sure:
-        out["versus"].append("Not sure these are the items from scan 1.")
+        out["versus"].append("Not sure these are the items from the first scan of this side.")
         return out
     turns = np.array([turn[i, j] for i, j in sure])
     if (np.abs(turns) < APART[scans]).mean() > 0.5:          # look closer before saying so

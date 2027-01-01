@@ -47,7 +47,7 @@ def bleed(img, mask):
     return fill
 
 
-def write_maps(out: Path, *, normal, albedo, alpha, height_mm, roughness, cutout, tag=""):
+def write_maps(out: Path, *, normal, albedo, alpha, height_mm, roughness, cutout, backlit=None, tag=""):
     """normal: unit vectors (GL); albedo linear; height in mm.  Returns (files, meta)."""
     out = Path(out)
     n = normal * 0.5 + 0.5
@@ -65,6 +65,9 @@ def write_maps(out: Path, *, normal, albedo, alpha, height_mm, roughness, cutout
     maps = [("normal_gl.png", n, 16), ("normal_dx.png", dx, 16), ("albedo.png", albedo, 16),
             ("albedo_srgb.png", s, 8), ("alpha.png", alpha, 8), ("height.png", level, 16),
             ("roughness.png", roughness, 16), ("height_mm.tif", height_mm, 32)]
+    if backlit is not None:
+        # Match the support of the exported 8-bit alpha, including on sheets.
+        maps.append(("backlit.png", lambda: np.where(alpha >= .5 / 255, backlit, 0), 16))
     if cutout:
         maps[5:5] = [("albedo_srgb_rgba.png", lambda: np.dstack([s, alpha]), 8),
                      ("normal_gl_rgba.png", lambda: np.dstack([n, alpha]), 16)]

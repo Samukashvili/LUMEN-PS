@@ -5,8 +5,11 @@ const $ = (q, el = document) => el.querySelector(q);
 const $$ = (q, el = document) => [...el.querySelectorAll(q)];
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const icon = (n, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-${n}"/></svg>`;
-const roles = m => Array.from({ length: m.scan_count }, (_, i) => 'k' + i), step = m => 360 / m.scan_count;
-const every = m => m.scan_count === 4 ? 'four' : 'eight', eighth = m => m.scan_count === 4 ? 'a quarter turn' : 'an eighth of a turn';
+const roles = m => Array.from({ length: m.scan_count }, (_, i) => 'k' + i);
+const every = m => m.scan_count === 4 ? 'four' : 'eight';
+const perSide = m => m.double_sided ? 4 : m.scan_count, step = m => 360 / perSide(m);
+const base = (m, k) => k - k % perSide(m);
+const groups = m => m.double_sided ? [0, 4] : [0];
 const main = $('#main');
 
 const S = { list: null, m: null, view: 'scans', job: null, schema: [], scanner: null, map: 'relight', subject: 0, log: [], q: '' };
@@ -63,7 +66,8 @@ async function route() {
     S.log = S.job?.log || [];
     if (busy()) watch();
   }
-  S.view = view || (S.m.result || S.job?.kind === 'process' && busy() ? 'maps' : 'scans');
+  const ready = S.m.result && count(S.m) === S.m.scan_count;
+  S.view = view || (ready || S.job?.kind === 'process' && busy() ? 'maps' : 'scans');
   renderList(); renderSession();
 }
 function leave() { clearTimeout(poll); poll = 0; dropViewer(); }
@@ -74,7 +78,7 @@ const go = (id, view) => { const h = `#/s/${id}${view ? '/' + view : ''}`; if (l
 async function refreshList() { const l = await attempt(() => api.list()); if (l) { S.list = l; renderList(); if (!S.m && !location.hash.includes('/s/')) renderHome(); } }
 function stateText(m) {
   if (m.busy) return 'working…';
-  if (m.result) return m.result.subjects.length > 1 ? `${m.result.subjects.length} subjects ready` : 'maps ready';
+  if (m.result && count(m) === m.scan_count) return m.result.double_sided ? 'both sides ready' : m.result.subjects.length > 1 ? `${m.result.subjects.length} subjects ready` : 'maps ready';
   if (m.outdated) return 'old maps';
   const n = count(m); return n === m.scan_count ? problem(m) ? 'needs a rescan' : 'ready to build' : `${n} of ${m.scan_count} scans`;
 }
@@ -192,7 +196,11 @@ async function tick() {
     if (j.kind === 'scan') checkScanner();
     if (j.status === 'done') {
       if (j.kind === 'process') { S.subject = 0; toast('Maps are ready.', 'ok'); }
-      else { const c = S.m.checks?.[j.role]; const n = count(S.m); say(c?.versus?.[0] || c?.messages?.[0] || (n < S.m.scan_count ? `Scan ${n} saved. Turn the subject.` : `All ${every(S.m)} scans saved.`)); }
+      else {
+        const c = S.m.checks?.[j.role], next = roles(S.m).find(r => !S.m.scans[r]);
+        say(c?.versus?.[0] || c?.messages?.[0] || (S.m.double_sided && next === 'k4' ? 'Front complete. Flip the leaf over.'
+          : next ? 'Scan saved. Turn the subject.' : `All ${every(S.m)} scans saved.`));
+      }
       if (j.kind === 'process' && S.view !== 'maps') return go(id, 'maps');
     } else if (j.status === 'cancelled') toast(j.kind === 'scan' ? 'Scan cancelled. Earlier scans are untouched.' : 'Cancelled. Earlier maps are untouched.');
     renderSession();
@@ -206,26 +214,31 @@ async function start(fn, button) {
 
 // ---- scans ---------------------------------------------------------------
 const norm = a => ((a + 180) % 360 + 360) % 360 - 180;
-const angle = (m, k) => { const r = 'k' + k; return !m.scans[r] ? null : k ? m.checks?.[r]?.turn ?? null : 0; };   // measured from scan 1
+const angle = (m, k) => { const r = 'k' + k; return !m.scans[r] ? null : k === base(m, k) ? 0 : m.checks?.[r]?.turn ?? null; };
 function clashes(m) {              // scans that show the subject at the same angle
-  const t = roles(m).map((r, k) => angle(m, k)), near = m.scan_count === 4 ? 45 : 20, out = {};
-  t.forEach((a, i) => t.forEach((b, j) => { if (j < i && a !== null && b !== null && Math.abs(norm(a - b)) < near) out['k' + i] = j + 1; }));
+  const t = roles(m).map((r, k) => angle(m, k)), near = perSide(m) === 4 ? 45 : 20, out = {};
+  t.forEach((a, i) => t.forEach((b, j) => { if (j >= base(m, i) && j < i && a !== null && b !== null && Math.abs(norm(a - b)) < near) out['k' + i] = j + 1; }));
   return out;
 }
 function problem(m) {              // the first scan worth a second look; the user decides
-  const over = roles(m).filter(r => m.scans[r] && m.checks?.[r]?.over), clash = Object.entries(clashes(m))[0];
-  if (over.length) return { role: over.length > 1 ? 'k0' : over[0], roles: over, kind: 'over' };
+  for (const start of groups(m)) {
+    const over = roles(m).slice(start, start + perSide(m)).filter(r => m.scans[r] && m.checks?.[r]?.over);
+    if (over.length) return { role: over.length > 1 ? 'k' + start : over[0], roles: over, kind: 'over' };
+  }
+  const clash = Object.entries(clashes(m))[0];
   return clash ? { role: clash[0], roles: [clash[0]], twin: clash[1], kind: 'angle' } : null;
 }
-function plan(m, redo = -1) {      // the angle each scan has, or should come out at: one step on from the scan before
-  const s = step(m), at = roles(m).map((r, k) => k === redo ? null : angle(m, k)), first = at.find((a, k) => k && a !== null);
-  const way = first > 0 && first < 135 ? 1 : -1;      // keep turning the way the user does
-  const done = at.map((a, k) => a !== null || k !== redo && !!m.scans['k' + k]);
+const plan = (m, redo = -1) => groups(m).flatMap(start => sidePlan(m, start, redo));
+function sidePlan(m, start, redo) {
+  const s = step(m), slots = roles(m).slice(start, start + perSide(m));
+  const at = slots.map((r, k) => start + k === redo ? null : angle(m, start + k)), first = at.find((a, k) => k && a !== null);
+  const way = first == null || (first > 0 && first < 135) ? 1 : -1;  // clockwise until a turn is measured
+  const done = at.map((a, k) => a !== null || start + k !== redo && !!m.scans[slots[k]]);
   let last = 0;
   at[0] ??= 0;
   at.forEach((a, k) => {
     if (a === null && !done[k]) {
-      const taken = at.filter(b => b !== null), next = Array.from({ length: m.scan_count }, (_, i) => last + way * s * (i + 1));
+      const taken = at.filter(b => b !== null), next = slots.map((_, i) => last + way * s * (i + 1));
       at[k] = next.find(b => taken.every(c => Math.abs(norm(b - c)) > s / 2)) ?? last + way * s;
     }
     last = at[k] ?? last + way * s;
@@ -233,6 +246,22 @@ function plan(m, redo = -1) {      // the angle each scan has, or should come ou
   return at.map(a => a === null ? null : { shown: norm(a), turned: Math.round(((way * a) % 360 + 360) % 360) % 360 });
 }
 const freeTurn = (m, k) => k ? plan(m, k)[k].shown : 0;
+
+function leafGuide(turn) {
+  return `<svg class="leaf-guide" viewBox="0 0 100 100" aria-hidden="true" style="transform:rotate(${turn}deg)">
+    <use href="#i-leaf"/>
+  </svg>`;
+}
+
+function guide(m, k) {
+  const start = base(m, k), ref = 'k' + start;
+  const other = roles(m).slice(start, start + perSide(m)).find(r => r !== ref && m.scans[r]);
+  const from = m.scans[ref] && (k !== start || !other) ? ref : other;
+  const turn = freeTurn(m, k) - (m.checks?.[from]?.turn ?? 0);
+  if (from) return `<img src="${url.scan(m, from, 500)}" alt="" style="transform:rotate(${turn}deg)">`;
+  if (start && m.scans.k0) return `<img src="${url.scan(m, 'k0', 500)}" alt="" style="transform:rotate(${turn}deg) scaleX(-1)">`;
+  return leafGuide(turn);
+}
 function renderScans() {
   const m = S.m, el = $('#panel'); if (!el) return;
   const clash = clashes(m), can = S.scanner?.connected, next = roles(m).find(r => !m.scans[r]), want = plan(m);
@@ -242,14 +271,22 @@ function renderScans() {
     if (clash[r] && !msgs.some(t => /same angle/i.test(t))) msgs.unshift(`Might be the same angle as scan ${clash[r]}.`);
     const src = m.capture_sources?.[r] === 'imported' ? 'Imported' : 'Scanned';
     return `<li class="slot ${has ? '' : 'blank'} ${working === r ? 'working' : ''}" data-role="${r}">
-      <button class="shot" type="button" data-do="pick" data-role="${r}" aria-pressed="${pick === r}" aria-label="Choose scan ${k + 1}" title="${pick === r ? 'Chosen' : has ? `Redo scan ${k + 1}` : `Scan this one`}" ${busy() ? 'disabled' : ''}>${has ? `<img src="${url.scan(m, r, 700)}" alt="Scan ${k + 1} of ${esc(m.name)}" decoding="async">` : `<span class="dim">${working === r ? 'Scanning…' : r === (pick || next) ? 'Next' : 'Choose'}</span>`}</button>
-      <div class="slot-foot"><div class="grow"><b>Scan ${k + 1}</b><small class="num">${has ? `${src}${m.capture_dpis?.[r] ? `, ${m.capture_dpis[r]} dpi` : ''}${k && c?.turn != null ? `, turned ${want[k].turned}°` : ''}` : k ? `${want[k].turned}° from scan 1` : 'Any angle'}</small></div>
+      <button class="shot" type="button" data-do="pick" data-role="${r}" aria-pressed="${pick === r}" aria-label="Choose scan ${k + 1}${m.double_sided ? k < 4 ? ', front' : ', back' : ''}" title="${pick === r ? 'Chosen' : has ? `Redo scan ${k + 1}` : `Scan this one`}" ${busy() ? 'disabled' : ''}>${has ? `<img src="${url.scan(m, r, 700)}" alt="Scan ${k + 1} of ${esc(m.name)}" decoding="async">` : `<span class="guide dim">${leafGuide(want[k].shown)}<span>${working === r ? 'Scanning…' : r === (pick || next) ? 'Next' : 'Choose'}</span></span>`}</button>
+      <div class="slot-foot"><div class="grow"><b>Scan ${k + 1}</b><small class="num">${has ? `${src}${m.capture_dpis?.[r] ? `, ${m.capture_dpis[r]} dpi` : ''}${k && c?.turn != null ? `, turned ${want[k].turned}°` : ''}` : k !== base(m, k) ? `${want[k].turned}° from scan ${base(m, k) + 1}` : k ? 'Flip over' : 'Any angle'}</small></div>
         ${busy() ? '' : has ? `<button class="icon-btn small" type="button" data-do="rescan" data-role="${r}" aria-label="Scan ${k + 1} again" title="Scan again" ${can ? '' : 'disabled'}>${icon('turn')}</button>
           <button class="icon-btn small" type="button" data-do="unscan" data-role="${r}" aria-label="Remove scan ${k + 1}" title="Remove">${icon('trash')}</button>`
         : `<label class="icon-btn small" title="Import a file"><input type="file" class="sr" accept="image/png,image/tiff,image/jpeg,image/bmp" data-import="${r}" aria-label="Import scan ${k + 1} from a file">${icon('file')}</label>`}</div>
       ${msgs.length ? `<p class="flag">${icon('warn')}<span class="grow">${msgs.map(esc).join(' ')}</span>${busy() ? '' : `<button type="button" data-do="keep" data-role="${r}" aria-label="Ignore the note on scan ${k + 1}">Ignore</button>`}</p>` : ''}</li>`;
   };
-  el.innerHTML = `<div class="scan-main">${leadBox()}<ol class="slots">${roles(m).map(slot).join('')}</ol></div>
+  const gallery = groups(m).map(start => {
+    const side = start ? 'back' : 'front', slots = roles(m).slice(start, start + perSide(m));
+    const filled = slots.filter(r => m.scans[r]).length;
+    const heading = m.double_sided ? `<div class="row side-heading">
+      <h3 class="grow">${start ? 'Back' : 'Front'} <span class="dim small">${filled} of 4</span></h3>
+      ${filled < 4 && !busy() ? `<label class="btn"><input type="file" class="sr" multiple accept="image/png,image/tiff,image/jpeg,image/bmp" data-import="${side}">${icon('file')}Import ${side}</label>` : ''}</div>` : '';
+    return `<section class="scan-set" data-side="${side}">${heading}<ol class="slots" start="${start + 1}">${slots.map((r, i) => slot(r, start + i)).join('')}</ol></section>`;
+  }).join('');
+  el.innerHTML = `<div class="scan-main">${leadBox()}${gallery}</div>
     <aside class="side" aria-label="Settings">${captureForm()}${optionsForm()}</aside>`;
   bindSettings(el);
 }
@@ -260,11 +297,9 @@ function jump(m, i) {              // how far to turn from the scan before
 const picked = m => !busy() && roles(m).includes(S.pick) ? S.pick : null;
 function pickBox(m, role) {        // one scan chosen by hand; the others are left alone
   const k = roles(m).indexOf(role), has = m.scans[role], can = S.scanner?.connected, other = roles(m).find(r => r !== role && m.scans[r]);
-  const from = k ? (m.scans.k0 ? 'k0' : null) : has ? 'k0' : other;
-  const turn = k ? freeTurn(m, k) : has ? 0 : -(m.checks?.[other]?.turn ?? 0);
-  return `<div class="lead"><div class="place" aria-hidden="true">${from ? `<img src="${url.scan(m, from, 500)}" alt="" style="transform:rotate(${turn}deg)">` : icon('scan')}</div>
-    <div class="lead-text"><h2>${has ? 'Redo' : 'Do'} scan ${k + 1}</h2>
-      <p>${from ? 'Lay the subject down so it comes out roughly like this. ' : ''}${has ? `Only scan ${k + 1} is replaced` : `Only scan ${k + 1} is added`}. ${other ? 'Your other scans stay as they are.' : ''}${m.result ? ' The maps will need building again.' : ''}</p>
+  return `<div class="lead"><div class="place" aria-hidden="true">${guide(m, k)}</div>
+    <div class="lead-text"><h2>${has ? 'Redo' : 'Do'} scan ${k + 1}${m.double_sided ? k < 4 ? ' · Front' : ' · Back' : ''}</h2>
+      <p>${m.double_sided ? `Place the ${k < 4 ? 'front' : 'back'} against the glass. ` : 'Lay the subject down so it comes out roughly like this. '}${has ? `Only scan ${k + 1} is replaced` : `Only scan ${k + 1} is added`}. ${other ? 'Your other scans stay as they are.' : ''}${m.result ? ' The maps will need building again.' : ''}</p>
       <div class="row"><button class="btn btn-main big" type="button" data-do="scan" data-role="${role}" ${can ? '' : 'disabled'}>${icon('scan')}Scan ${k + 1}${has ? ' again' : ''}</button>
         <label class="btn"><input type="file" class="sr" accept="image/png,image/tiff,image/jpeg,image/bmp" data-import="${role}">${icon('file')}Import a file</label>
         <button class="btn" type="button" data-do="pick" data-role="">Cancel</button></div>
@@ -275,20 +310,28 @@ function leadBox() {                // what to do next
   const m = S.m, next = roles(m).find(r => !m.scans[r]), n = count(m), i = roles(m).indexOf(next), can = S.scanner?.connected;
   const bad = problem(m), changed = differs();
   if (bad) {                        // advice only: keeping the scan is as easy as redoing it
-    const again = bad.role, k = roles(m).indexOf(again), over = bad.kind === 'over', from = k ? 'k0' : roles(m).find(r => r !== 'k0' && m.scans[r]);
-    const turn = k ? freeTurn(m, k) : -(m.checks?.[from]?.turn ?? 0), off = busy() ? 'disabled' : '';
-    return `<div class="lead"><div class="place" aria-hidden="true"><img src="${url.scan(m, from, 500)}" alt="" style="transform:rotate(${turn}deg)"></div>
+    const again = bad.role, k = roles(m).indexOf(again), over = bad.kind === 'over', off = busy() ? 'disabled' : '';
+    return `<div class="lead"><div class="place" aria-hidden="true">${guide(m, k)}</div>
       <div class="lead-text"><h2>${over ? `Scan ${k + 1} might show the other side` : `Scan ${k + 1} might repeat the angle of scan ${bad.twin}`}</h2>
         <p>${over ? 'This is a guess and can be wrong. If the same side faced down, keep the scan and go on. If not, turn the subject over so it comes out roughly like this and scan it again.' : 'This is a guess and can be wrong. If you did turn the subject, keep the scan and go on. If not, turn it so it comes out roughly like this and scan it again.'}</p>
         <div class="row"><button class="btn btn-main big" type="button" data-do="keep" data-role="${bad.roles.join()}" ${off}>${n < m.scan_count ? 'Keep it and go on' : 'Keep it'}</button>
           <button class="btn big" type="button" data-do="rescan" data-role="${again}" ${busy() || !can ? 'disabled' : ''}>${icon('scan')}Redo scan ${k + 1}</button></div></div></div>`;
   }
   if (next) {
-    const ghost = m.scans.k0 && i > 0;
+    const side = i < 4 ? 'front' : 'back';
+    const missing = m.double_sided && roles(m).slice(i + 1).some(r => m.scans[r]);
+    const flip = m.double_sided && i === 4 && !missing;
+    const title = missing ? `Scan ${i + 1} is missing · ${i < 4 ? 'Front' : 'Back'}`
+      : flip ? 'Flip the leaf over' : !n && m.double_sided ? 'Place the front of one leaf against the glass'
+      : !n ? 'Lay your subject face down on the glass' : !i ? 'Scan 1 is missing' : `Turn it ${jump(m, i)}`;
+    const help = missing ? `Place the ${side} against the glass. Match the missing angle, or import the missing file.`
+      : flip ? 'Put the back against the glass. Start at any angle and take four scans, turning the leaf a quarter turn between scans.'
+      : !n && m.double_sided ? 'Start at any angle. Turn the leaf a quarter turn between scans. After four scans, flip it over for four more. For a single import, number the front files first.'
+      : !n ? 'Leave a finger-width of space around it and close the lid. Several small items at once are fine with the same gap between them.'
+      : !i ? 'Put the subject back at its first angle.' : `Turn it the same way each time. Scan ${i + 1} should come out roughly like this. A few degrees off is fine.`;
     return `<div class="lead">
-      <div class="place" aria-hidden="true">${ghost ? `<img src="${url.scan(m, 'k0', 500)}" alt="" style="transform:rotate(${freeTurn(m, i)}deg)">` : icon('scan')}</div>
-      <div class="lead-text"><h2>${n === 0 ? 'Lay your subject face down on the glass' : i === 0 ? 'Scan 1 is missing' : `Turn it ${jump(m, i)}`}</h2>
-        <p>${n === 0 ? 'Leave a finger-width of space around it and close the lid. Several small items at once are fine with the same gap between them.' : i === 0 ? 'Put the subject back at its first angle.' : 'Turn it the same way each time. Scan ' + (i + 1) + ' should come out roughly like this. A few degrees off is fine.'}</p>
+      <div class="place" aria-hidden="true">${guide(m, i)}</div>
+      <div class="lead-text"><h2>${title}</h2><p>${help}</p>
         <div class="row"><button class="btn btn-main big" type="button" data-do="scan" data-role="${next}" ${busy() || !can ? 'disabled' : ''}>${icon('scan')}Scan ${i + 1} of ${m.scan_count}</button>
           <label class="btn ${busy() ? 'off' : ''}"><input type="file" class="sr" multiple accept="image/png,image/tiff,image/jpeg,image/bmp" data-import="all" ${busy() ? 'disabled' : ''}>${icon('file')}Import files</label></div>
         ${can || !S.scanner ? '' : `<p class="dim small">${esc(S.scanner.note)}</p>`}</div></div>`;
@@ -304,7 +347,8 @@ function captureForm() {
     list = offered.length ? offered : [...new Set([300, 600, 1200, c.dpi])].sort((a, b) => a - b),
     off = d => Math.abs(Math.log(d / c.dpi)), dpi = list.reduce((a, b) => off(b) < off(a) ? b : a);   // what this scanner will use
   return `<section class="group"><h3>Scanning</h3>
-    <div class="field"><label for="c-count">Number of scans</label><select id="c-count" aria-describedby="c-count-h"><option value="4" ${S.m.scan_count === 4 ? 'selected' : ''}>4</option><option value="8" ${S.m.scan_count === 8 ? 'selected' : ''}>8</option></select><p class="help" id="c-count-h">Four are a quarter turn apart, eight an eighth. Eight takes twice as long and gives cleaner relief, most of all on shiny or bumpy subjects.</p></div>
+    <div class="field check"><input type="checkbox" role="switch" id="c-both" ${S.m.double_sided ? 'checked' : ''} aria-describedby="c-both-h"><label for="c-both">Double-sided scan</label><p class="help" id="c-both-h">One leaf, four scans per side. Both sets of maps share the same outline and orientation.</p></div>
+    ${S.m.double_sided ? '' : `<div class="field"><label for="c-count">Number of scans</label><select id="c-count" aria-describedby="c-count-h"><option value="4" ${S.m.scan_count === 4 ? 'selected' : ''}>4</option><option value="8" ${S.m.scan_count === 8 ? 'selected' : ''}>8</option></select><p class="help" id="c-count-h">Four quarter turns or eight smaller turns on the same side. Eight gives cleaner relief on shiny or bumpy subjects.</p></div>`}
     <div class="field"><label for="c-dpi">Resolution</label><select id="c-dpi">${list.map(d => `<option value="${d}" ${d === dpi ? 'selected' : ''}>${d} dpi</option>`).join('')}</select></div>
     <div class="field check"><input type="checkbox" role="switch" id="c-area" ${c.auto_area ? 'checked' : ''}><label for="c-area">Scan only the subject</label><p class="help">Takes a quick look first, then scans just that part. Faster.</p></div></section>`;
 }
@@ -317,7 +361,7 @@ function optionsForm() {
     return `<div class="field"><label for="${id}">${esc(f.label)}</label><output for="${id}" class="num">${(+v).toFixed(f.step < .1 ? 2 : 1)}${f.unit ? ' ' + f.unit : ''}</output>
       <input type="range" id="${id}" data-opt="${f.name}" data-type="float" data-unit="${f.unit}" min="${f.lo}" max="${f.hi}" step="${f.step}" value="${v}" style="--p:${(v - f.lo) / (f.hi - f.lo)}" aria-describedby="${id}-h">${help}</div>`;
   };
-  const g = n => S.schema.filter(f => f.group === n).map(field).join('');
+  const g = n => S.schema.filter(f => f.group === n && !(S.m.double_sided && f.name === 'atlas')).map(field).join('');
   const changed = Object.keys(o).length;
   return `<section class="group"><h3>Surface</h3>${g('basic')}</section>
     <section class="group"><h3>Files</h3>${g('output')}
@@ -327,7 +371,7 @@ function optionsForm() {
 let pending = Promise.resolve();
 const patch = p => (pending = pending.then(() => attempt(async () => { const r = await api.update(S.m.id, p); if (S.m?.id === r.id) S.m = r; return r; })));
 function bindSettings(el) {
-  $$("input[data-opt],select,#o-dir,#c-area", el).forEach(x => { if (busy()) x.disabled = true; });
+  $$("input[data-opt],select,#o-dir,#c-area,#c-both", el).forEach(x => { if (busy()) x.disabled = true; });
   $$('[data-opt]', el).forEach(x => {
     if (x.type === 'range') x.oninput = () => { x.style.setProperty('--p', (x.value - x.min) / (x.max - x.min)); x.parentElement.querySelector('output').textContent = (+x.value).toFixed(+x.step < .1 ? 2 : 1) + (x.dataset.unit ? ' ' + x.dataset.unit : ''); };
     x.onchange = () => {
@@ -337,6 +381,14 @@ function bindSettings(el) {
   });
   const cap = () => patch({ capture: { dpi: +$('#c-dpi', el).value, auto_area: $('#c-area', el).checked } });
   if ($('#c-dpi', el)) { $('#c-dpi', el).onchange = cap; $('#c-area', el).onchange = cap; }
+  const both = $('#c-both', el);
+  if (both) both.onchange = async () => {
+    const saved = await patch({ double_sided: both.checked });
+    if (!both.isConnected) return;
+    if (saved) {
+      S.pick = null; renderSession(); refreshList(); $('#c-both').focus();
+    } else both.checked = S.m.double_sided;
+  };
   const many = $('#c-count', el); if (many) many.onchange = async () => {
     if (await patch({ scan_count: +many.value })) { renderSession(); refreshList(); $('#c-count').focus(); } else many.value = S.m.scan_count;
   };
@@ -345,17 +397,20 @@ function bindSettings(el) {
 const differs = () => S.m?.result && S.schema.some(f => (S.m.options?.[f.name] ?? f.default) !== (S.m.result.options?.[f.name] ?? f.default));
 function stale() {
   const b = $('#rebuild'), l = $('.lead');
-  if (b) b.hidden = !differs(); if (l && count(S.m) === S.m.scan_count) l.outerHTML = leadBox();
+  const ready = count(S.m) === S.m.scan_count;
+  if (b) b.hidden = !ready || !differs();
+  if (l && ready) l.outerHTML = leadBox();
 }
 
 // ---- maps ----------------------------------------------------------------
 const MAPS = [
   ['relight', 'Relight', 'normal_gl.png'], ['normal', 'Normal', 'normal_gl.png'], ['albedo', 'Colour', 'albedo_srgb.png'],
-  ['height', 'Height', 'height.png'], ['roughness', 'Roughness', 'roughness.png'], ['alpha', 'Cut-out', 'alpha.png'], ['misfit', 'Check', 'checks/misfit.png'],
+  ['height', 'Height', 'height.png'], ['roughness', 'Roughness', 'roughness.png'], ['backlit', 'Backlit', 'backlit.png'], ['alpha', 'Cut-out', 'alpha.png'], ['misfit', 'Check', 'checks/misfit.png'],
 ];
 const HINT = {
   relight: matchMedia('(pointer: coarse)').matches ? 'Drag to move the light. Pinch to zoom and move.' : 'Drag to move the light. Scroll to zoom, right-drag to move.', normal: 'OpenGL normal map. A DirectX copy is saved too.', albedo: 'Colour with the lighting removed.',
   height: 'White is closest to you.', roughness: 'Your base value plus fine relief. This one is an estimate.', alpha: 'White is kept, black is transparent.',
+  backlit: 'Estimated leaf transmission. Lighter areas let more light through.',
   misfit: 'Bright areas did not match a matte surface: glare, shadow or movement. Black is a perfect match.',
 };
 const views = () => { const r = S.m.result; return r.atlas ? [...r.subjects, r.atlas] : r.subjects; };   // the shared sheet comes last
@@ -370,14 +425,16 @@ function renderMaps() {
   }
   S.subject = Math.min(S.subject, views().length - 1);
   const multi = r.subjects.length > 1;
+  const tabs = MAPS.filter(([id]) => id !== 'backlit' || r.options.backlit);
+  if (!tabs.some(([id]) => id === S.map)) S.map = 'relight';
   el.innerHTML = `<div class="stage-wrap">
       <div class="stage"><canvas id="canvas" tabindex="0" role="application" aria-label="Map viewer. Arrow keys move the light or the picture, plus and minus zoom, 0 fits."></canvas>
         <div class="stage-load" hidden>Loading…</div>
         <div class="puck" id="puck" aria-hidden="true">${icon('light')}</div>
         <div class="zoom"><button class="icon-btn small" type="button" data-zoom="out" aria-label="Zoom out">${icon('minus')}</button><button class="num pct" type="button" data-zoom="one" title="Actual pixels" aria-label="Zoom to actual pixels">100%</button><button class="icon-btn small" type="button" data-zoom="in" aria-label="Zoom in">${icon('plus')}</button><button class="icon-btn small" type="button" data-zoom="fit" aria-label="Fit to view">${icon('fit')}</button></div></div>
-      <div class="map-bar"><div class="maps-tabs" role="radiogroup" aria-label="Map">${MAPS.map(([id, label]) => `<button type="button" role="radio" aria-checked="${S.map === id}" tabindex="${S.map === id ? 0 : -1}" data-map="${id}">${label}</button>`).join('')}</div>
+      <div class="map-bar"><div class="maps-tabs" role="radiogroup" aria-label="Map">${tabs.map(([id, label]) => `<button type="button" role="radio" aria-checked="${S.map === id}" tabindex="${S.map === id ? 0 : -1}" data-map="${id}">${label}</button>`).join('')}</div>
         <p class="dim small" id="hint"></p></div>
-      ${multi ? `<div class="subjects" role="radiogroup" aria-label="Subject">${views().map((q, i) => `<button type="button" role="radio" aria-checked="${i === S.subject}" tabindex="${i === S.subject ? 0 : -1}" data-subject="${i}" ${q === r.atlas ? 'aria-label="Shared sheet" title="Shared sheet: every subject in one texture"' : `aria-label="Subject ${+q.folder.slice(-2)}"`}><img src="${url.map(m, `${q.folder}/${r.options.cutout ? 'albedo_srgb_rgba' : 'albedo_srgb'}.png`, 160)}" alt="" loading="lazy">${q === r.atlas ? '<span>Sheet</span>' : `<i class="q ${q.quality}"></i>`}</button>`).join('')}</div>` : ''}</div>
+      ${multi ? `<div class="subjects" role="radiogroup" aria-label="${r.double_sided ? 'Side' : 'Subject'}">${views().map((q, i) => `<button type="button" role="radio" aria-checked="${i === S.subject}" tabindex="${i === S.subject ? 0 : -1}" data-subject="${i}" ${q === r.atlas ? 'aria-label="Shared sheet" title="Shared sheet: every subject in one texture"' : q.side ? '' : `aria-label="Subject ${+q.folder.slice(-2)}"`}><img src="${url.map(m, `${q.folder}/${r.options.cutout ? 'albedo_srgb_rgba' : 'albedo_srgb'}.png`, 160)}" alt="" loading="lazy">${q === r.atlas ? '<span>Sheet</span>' : q.side ? `<span>${q.side === 'front' ? 'Front' : 'Back'}</span>` : `<i class="q ${q.quality}"></i>`}</button>`).join('')}</div>` : ''}</div>
     <aside class="side" id="info" aria-label="Result"></aside>`;
   try {
     viewer = new Viewer($('#canvas'), { onLight: placePuck, onZoom: zoomed });
@@ -429,7 +486,8 @@ function renderInfo() {
   const L = viewer?.light, pc = v => Math.round(v * 100) + '%', deg = v => Math.round(v) + '°';
   el.innerHTML = `${sheet ? `<section class="group"><h3>Shared sheet</h3><p class="help">All ${q.places.length} subjects in one texture, at the same scale and height range. Every map uses the same layout.</p></section>`
     : `<section class="group verdict ${q.quality}">${icon(q.quality === 'good' ? 'check' : 'warn')}<div><h3>${word}</h3><p>${esc(q.quality_note)}</p></div></section>`}
-    <button class="btn btn-main wide" id="rebuild" type="button" data-do="build" ${differs() ? '' : 'hidden'}>Build again with new settings</button>
+    ${count(m) < m.scan_count ? '<p class="help">These are the previous maps. Finish the remaining scans to build again.</p>' : ''}
+    <button class="btn btn-main wide" id="rebuild" type="button" data-do="build" ${differs() && count(m) === m.scan_count ? '' : 'hidden'}>Build again with new settings</button>
     ${said.length ? `<section class="group"><h3>Notes</h3>${notes(said.slice(0, 3))}${said.length > 3 ? `<details><summary>${said.length - 3} more</summary>${notes(said.slice(3))}</details>` : ''}</section>` : ''}
     ${L ? `<section class="group" id="lights"><h3>Light</h3>${slider('l-height', 'Height', L.height, 8, 88, 1, deg)}${slider('l-shine', 'Shine', L.shine, 0, 1.5, .05, pc)}${slider('l-ambient', 'Fill', L.ambient, 0, .6, .02, pc)}</section>` : ''}
     <section class="group"><h3>Save</h3><a class="btn wide" href="${url.zip(m)}" download>${icon('down')}Download everything</a>
@@ -441,7 +499,8 @@ function renderInfo() {
       ${sheet ? '' : `${row('Scans agree to', a.median_px == null ? 'not measurable' : `${a.median_px.toFixed(2)} px`, 'Typical distance left between scans after alignment.')}
       ${row('Turns', turnsOf(q).map(t => t.toFixed(1) + '°').join(', '), 'Measured from the scans, not assumed.')}
       ${row('Bending fixed', `up to ${Math.max(...q.bend_px)} px`)}${row('Glare or shadow', `${(q.repaired * 100).toFixed(1)}%`, 'Share of the surface where a scan was set aside.')}`}
-      ${row('Lamp side', `${r.lamp.side}${{ auto: ', measured', usual: ', as before', assumed: ', assumed' }[r.lamp.mode] || ''}`, 'The edge of the scan the light comes from.')}${row('Time taken', clock(r.seconds))}</dl></section>
+      ${r.pair ? row('Outline overlap', (r.pair.outline_iou * 100).toFixed(2) + '%', 'Front and back before sharing the cut-out. Check the veins as well.') : ''}
+      ${row('Lamp side', `${(q.lamp || r.lamp).side}${{ auto: ', measured', usual: ', as before', assumed: ', assumed' }[(q.lamp || r.lamp).mode] || ''}`, 'The edge of the scan the light comes from.')}${row('Time taken', clock(r.seconds))}</dl></section>
     <details class="more-settings"><summary>Settings</summary>${optionsForm()}</details>`;
   bindSettings(el);
   const bind = (id, key, fmt) => { const x = $('#' + id); if (x) x.oninput = () => { x.style.setProperty('--p', (x.value - x.min) / (x.max - x.min)); $(`#${id}-o`).textContent = fmt(+x.value); viewer?.setLight({ [key]: +x.value }); }; };
@@ -450,20 +509,41 @@ function renderInfo() {
 
 // ---- import --------------------------------------------------------------
 async function importFiles(files, role) {
-  S.pick = null;
-  files = [...files].filter(f => /\.(png|tiff?|jpe?g|bmp)$/i.test(f.name)).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-  if (!files.length) return toast('Use PNG, TIFF, JPEG or BMP files.', 'error');
-  const slots = role && role !== 'all' ? [role] : roles(S.m).filter(r => !S.m.scans[r]);
-  if (files.length > slots.length) toast(slots.length ? `Only ${slots.length} ${slots.length === 1 ? 'slot is' : 'slots are'} free, so the first ${slots.length} by name will be used.` : `All ${every(S.m)} slots are full. Remove a scan first.`, slots.length ? 'info' : 'error');
+  if (busy()) return;
   const id = S.m.id;
+  files = [...files]; // A drop's FileList is only available during the event.
+  await pending;
+  if (S.m?.id !== id || busy()) return;
+  S.pick = null;
+  const paired = S.m.double_sided, side = paired && (role === 'front' || role === 'back');
+  const supported = f => /\.(png|tiff?|jpe?g|bmp)$/i.test(f.name);
+  files.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  if (!paired) files = files.filter(supported);
+  if (!files.length) return toast('Use PNG, TIFF, JPEG or BMP files.', 'error');
+  const all = roles(S.m);
+  const group = side ? (role === 'front' ? all.slice(0, 4) : all.slice(4)) : all;
+  const slots = side || role === 'all' ? group.filter(r => !S.m.scans[r]) : [role];
+  const frontFree = all.slice(0, 4).filter(r => !S.m.scans[r]).length;
+  if (paired && role === 'all' && files.length <= 4 && frontFree && files.length > frontFree)
+    return toast('Choose Import front or Import back to keep these files on the same side.', 'error');
+  if (!slots.length) return toast(side ? `The ${role} already has four scans.` : `All ${every(S.m)} slots are full. Remove a scan first.`, 'error');
+  if (files.length > slots.length) toast(`Only ${slots.length} ${slots.length === 1 ? 'slot is' : 'slots are'} free, so the first ${slots.length} by name will be used.`);
+  for (const control of $$('#c-both, #c-count')) control.disabled = true;
   let slot = 0;
   for (const [i, f] of files.entries()) {
     if (slot >= slots.length) break;
+    if (!supported(f)) {
+      toast(`Skipped ${f.name}. Use PNG, TIFF, JPEG or BMP files.`, 'error');
+      slot++;
+      continue;
+    }
     S.job = { status: 'running', kind: 'import', role: slots[slot], stage: `Importing ${f.name}`, progress: (i + .3) / files.length, elapsed: 0 };
     renderJob(); $(`.slot[data-role="${slots[slot]}"]`)?.classList.add('working'); $('[data-do=cancel]')?.setAttribute('hidden', '');
     const m = await attempt(() => api.importScan(id, slots[slot], f));
     if (S.m?.id !== id) return;
-    if (m) { S.m = m; slot++; }        // an unreadable file does not stop the others
+    if (m) S.m = m;
+    // Leave a hole for a failed import. Back files must never slide into the front.
+    if (m || paired) slot++;
   }
   S.job = null; renderSession(); refreshList();
 }
@@ -506,14 +586,19 @@ document.addEventListener('click', e => {
   if (d.do) actions[d.do]?.(e, b);
   else if (d.tab) go(S.m.id, d.tab);
   else if (d.map) { S.map = d.map; showMap(); }
-  else if (d.subject) { S.subject = +d.subject; detail = 0; $$('[data-subject]').forEach((x, i) => { x.setAttribute('aria-checked', i === S.subject); x.tabIndex = i === S.subject ? 0 : -1; }); renderInfo(); showMap(); }
+  else if (d.subject) {
+    S.subject = +d.subject;
+    if (!S.m.result.double_sided) detail = 0;  // paired maps share the same frame and preview scale
+    $$('[data-subject]').forEach((x, i) => { x.setAttribute('aria-checked', i === S.subject); x.tabIndex = i === S.subject ? 0 : -1; });
+    renderInfo(); showMap();
+  }
   else if (d.zoom) viewer && ({ in: () => viewer.zoomAt(1.6), out: () => viewer.zoomAt(1 / 1.6), fit: () => viewer.fit(), one: () => viewer.actual() })[d.zoom]();
 });
 document.addEventListener('change', e => { const x = e.target.closest('[data-import]'); if (x?.files.length) importFiles(x.files, x.dataset.import); });
 document.addEventListener('keydown', e => {      // arrow keys inside tab strips and choice rows
   const g = e.target.closest?.('[role=tablist],[role=radiogroup]'); if (!g) return;
   const k = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!k) return;
-  const all = $$('button', g), n = all[(all.indexOf(e.target) + k + all.length) % all.length], sel = n.dataset.tab ? `#tab-${n.dataset.tab}` : null;
+  const all = $$('button:not([hidden])', g), n = all[(all.indexOf(e.target) + k + all.length) % all.length], sel = n.dataset.tab ? `#tab-${n.dataset.tab}` : null;
   e.preventDefault(); n.focus(); n.click(); if (sel) setTimeout(() => $(sel)?.focus(), 0);
 });
 let drags = 0;
@@ -521,7 +606,16 @@ const canDrop = e => S.m && !busy() && [...(e.dataTransfer?.types || [])].includ
 addEventListener('dragenter', e => { if (canDrop(e)) { drags++; document.body.classList.add('drop'); } });
 addEventListener('dragleave', e => { if (canDrop(e) && --drags <= 0) { drags = 0; document.body.classList.remove('drop'); } });
 addEventListener('dragover', e => { if ([...(e.dataTransfer?.types || [])].includes('Files')) e.preventDefault(); });
-addEventListener('drop', e => { drags = 0; document.body.classList.remove('drop'); if (!e.dataTransfer?.files.length) return; e.preventDefault(); if (canDrop(e)) importFiles(e.dataTransfer.files, e.target.closest?.('.slot.blank')?.dataset.role && e.dataTransfer.files.length === 1 ? e.target.closest('.slot.blank').dataset.role : 'all'); });
+addEventListener('drop', e => {
+  drags = 0; document.body.classList.remove('drop');
+  const files = e.dataTransfer?.files;
+  if (!files?.length) return;
+  e.preventDefault();
+  if (!canDrop(e)) return;
+  const slot = e.target.closest?.('.slot.blank');
+  const side = S.m.double_sided && files.length <= 4 && e.target.closest?.('.scan-set')?.dataset.side;
+  importFiles(files, slot && files.length === 1 ? slot.dataset.role : side || 'all');
+});
 addEventListener('resize', placePuck);
 addEventListener('hashchange', () => { detail = 0; route(); });
 $('#new').onclick = e => newSession(e.currentTarget);

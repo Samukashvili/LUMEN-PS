@@ -46,6 +46,8 @@ class Options:
                            lo=0.0, hi=20.0, step=0.5, unit="mm", group="output")
     cutout: bool = opt(True, "Cut out the subject", "Saves transparent copies with the background "
                        "removed.", group="output")
+    backlit: bool = opt(False, "Leaf backlight (SSS)", "Estimate how much light passes through a leaf. "
+                        "Veins look darker and thin areas lighter.", group="output")
     atlas: str = opt("4096", "Shared sheet", "Also packs all subjects onto one square texture, at the "
                      "same scale. Used when a scan holds several.",
                      choices=["off", "2048", "4096", "8192"], unit="px", group="output")

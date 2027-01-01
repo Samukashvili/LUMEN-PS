@@ -104,6 +104,7 @@ def build_atlas(root: Path, subjects, side, *, base_roughness, cutout, check=lam
         root / "atlas", normal=sheet("normal_gl.png", (0.0, 0.0, 1.0), unit),
         albedo=sheet("albedo.png", (0.5, 0.5, 0.5)), alpha=sheet("alpha.png", 0.0),
         height_mm=sheet("height_mm.tif", 0.0), roughness=sheet("roughness.png", base_roughness),
+        backlit=sheet("backlit.png", 0.0) if "backlit.png" in subjects[0]["files"] else None,
         cutout=cutout)
     return dict(folder="atlas", files=files, width=side, height=side, dpi=round(dpi, 1),
                 places=[dict(subject=s["folder"], x=x, y=y, width=w, height=h)

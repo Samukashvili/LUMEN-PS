@@ -239,14 +239,17 @@ def test_several_subjects_are_paired_and_kept_apart(tmp_path):
         fit = lambda s: cv2.copyMakeBorder(s, 0, h - s.shape[0], 0, 0, cv2.BORDER_REPLICATE)
         gap = np.full((h, 120, 3), 247, np.uint8)
         scans.append(np.hstack([fit(first), gap, fit(second)]))
-    r = build(tmp_path, scans, options=Options(atlas="2048"))
+    r = build(tmp_path, scans, options=Options(atlas="2048", backlit=True))
     assert [s["folder"] for s in r["subjects"]] == ["subject_01", "subject_02"]
     for folder, ss in zip(("subject_01", "subject_02"), (a, b)):
         q = compare(tmp_path / "out" / folder, ss.scene)
         assert q["match"] > 0.9 and q["normal_deg"] < 2.5
     sheet, at = r["atlas"], tmp_path / "out" / "atlas"
+    assert "backlit.png" in sheet["files"]
     assert (sheet["width"], sheet["height"]) == (2048, 2048) and sheet["dpi"] <= r["subjects"][0]["dpi"]
     alpha, normal = read(at / "alpha.png"), read(at / "normal_gl.png")
+    transmission = read(at / "backlit.png")
+    assert transmission.shape == alpha.shape and not transmission[alpha == 0].any()
     height = cv2.imdecode(np.fromfile(str(at / "height_mm.tif"), np.uint8), cv2.IMREAD_UNCHANGED)
     outside = np.ones(alpha.shape, bool)
     for place, s in zip(sheet["places"], r["subjects"]):

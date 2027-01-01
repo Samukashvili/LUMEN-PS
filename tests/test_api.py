@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 
 from conftest import write_png
 from lumenps import jobs, library, server
-from synthetic import leaf_scene, render_scans
+from synthetic import Scene, leaf_scene, render_scans
 
 
 @pytest.fixture
@@ -96,6 +96,59 @@ def test_a_new_first_scan_updates_the_other_checks(client, leaf_files):
     assert client.post(f"/api/sessions/{sid}/keep/k3").status_code == 400
     left = client.delete(f"/api/sessions/{sid}/scan/k0").json()["checks"]["k1"]
     assert left["ok"] and left["turn"] is None and not left["versus"]
+
+
+def test_double_sided_session(client, tmp_path):
+    leaf = leaf_scene((480, 360), seed=2)
+    flipped = Scene(leaf.height[:, ::-1], leaf.albedo[:, ::-1] * 1.3, leaf.mask[:, ::-1])
+    front = render_scans(leaf, seed=5)
+    # Start at another angle and turn in the opposite direction after the flip.
+    back = render_scans(flipped, turns=(17, -73, -163, -253), seed=3)
+    files = [write_png(tmp_path / f"leaf{i}.png", s) for i, s in enumerate(front.scans + back.scans)]
+    sid = client.post("/api/sessions", json={"name": "Both"}).json()["id"]
+    base = f"/api/sessions/{sid}"
+    load(client, sid, files[:4])
+    m = client.patch(base, json={"double_sided": True, "options": {"backlit": True}}).json()
+    assert m["scan_count"] == 8 and m["double_sided"] and m["status"] == "capturing"
+    assert client.post(base + "/process").status_code == 400
+    def put(i):
+        return client.post(base + f"/import/k{i}", files={"file": ("scan.png", files[i].read_bytes())}).json()
+    assert put(5)["checks"]["k5"]["turn"] is None
+    assert abs(abs(put(4)["checks"]["k5"]["turn"]) - 90) < 6
+    assert client.patch(base, json={"double_sided": False}).status_code == 400
+    checks = client.delete(base + "/scan/k4").json()["checks"]
+    assert checks["k5"]["turn"] is None and checks["k1"]["turn"] is not None
+    put(4)
+    put(6)
+    m = put(7)
+    assert m["status"] == "ready" and all(c["ok"] for c in m["checks"].values())
+    client.post(base + "/process")
+    job = wait(client, sid)
+    assert job["status"] == "done", job
+    result = client.get(base).json()["result"]
+    assert result["double_sided"] and result["pair"]["outline_iou"] > .98
+    a, b = result["subjects"]
+    assert [a["folder"], b["folder"]] == ["front", "back"]
+    assert len(a["turns"]) == len(b["turns"]) == 4
+    assert (a["width"], a["height"]) == (b["width"], b["height"])
+    assert client.get(base + "/map/back/backlit.png?size=256").status_code == 200
+    zip_file = zipfile.ZipFile(io.BytesIO(client.get(base + "/zip").content))
+    def read(side, name):
+        data = zip_file.read(f"{sid}/{side}/{name}.png")
+        return cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_UNCHANGED)
+    inside = read("front", "alpha")
+    assert np.array_equal(inside, read("back", "alpha"))
+    assert read("back", "backlit").dtype == np.uint16
+    assert read("front", "backlit").shape == inside.shape
+    for side in ("front", "back"):
+        transmission = read(side, "backlit")
+        assert not transmission[inside == 0].any()
+        assert np.ptp(transmission[inside == 255]) > 65535 * .15
+    # Shared alpha alone does not prove that interior features correspond.
+    core = cv2.erode(inside, np.ones((11, 11), np.uint8)) > 250
+    x, y = [read(side, "albedo")[core, 1] for side in ("front", "back")]
+    assert np.corrcoef(x, y)[0, 1] > .94
+    assert y.mean() > 1.15 * x.mean()
 
 
 def test_cancel_keeps_earlier_maps(client, leaf_files):

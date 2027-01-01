@@ -92,7 +92,7 @@ def build(args):
     out = Path(args.out)
     if out.exists() and any(out.iterdir()):
         raise LumenError(f"{out} is not empty. Choose a new folder.")
-    run_pipeline(args.scans, out, Options.from_dict(chosen), dpis,
+    run_pipeline(args.scans, out, Options.from_dict(chosen), dpis, double_sided=args.double_sided,
                  log=lambda s: print(" ", s, flush=True))
     print((out / "report.txt").read_text(encoding="utf-8"))
     print(f"Saved in {out.resolve()}")
@@ -110,6 +110,8 @@ def parser():
                    help="four scans a quarter turn apart, or eight an eighth apart, in any order")
     b.add_argument("-o", "--out", required=True, help="new folder for the maps")
     b.add_argument("--dpi", type=float, help="scan resolution, if the files do not say")
+    b.add_argument("--double-sided", action="store_true",
+                   help="one leaf, four front scans followed by four back scans, a quarter turn apart")
     for f in fields(Options):
         m, name = f.metadata, "--" + f.name.replace("_", "-")
         text = f"{m['help']} (default {f.default})".replace("%", "%%")
